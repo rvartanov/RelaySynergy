@@ -39,7 +39,7 @@ case "$2" in
   is-active) [ ! -e crashed ];;
   is-failed) [ -e crashed ];;
   stop) rm -f crashed;;
-  cat) exit 1;;
+  cat) [ -e .venv/bin/python ] || exit 1; printf '[Service]\nWorkingDirectory=%s\n%s\n' "$PWD" "${UNITEXTRA:-}";;
 esac
 """,
             "curl": """
@@ -187,4 +187,8 @@ sys.exit(0 if path.exists() else 1)
         del self.env["ENTRY"]
         self.env["CONFIG"] = "STATE_DIR=/wrong-state"
         self.assertIn("overrides", self.upgrade(self.new).stderr)
+        del self.env["CONFIG"]
+        for line in ("LoadCredential=auth.key:/etc/relay/auth.key", "EnvironmentFile=/etc/relay.env"):
+            self.env["UNITEXTRA"] = line
+            self.assertIn("External unit", self.upgrade(self.new).stderr)
         self.assertNotIn("stop ", self.log.read_text())

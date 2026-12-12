@@ -61,8 +61,14 @@ def verify_unit():
                 "Run as the configured, unprivileged system service user.")
     # Only the installer-style .env contract can be reproduced outside systemd.
     # Do not log environment values or assume an operator shell matches the unit.
-    require(not any(prop(field) for field in ("EnvironmentFiles", "LoadCredential",
-                    "LoadCredentialEncrypted", "SetCredential", "SetCredentialEncrypted")),
+    # systemd 259 prints "LoadCredential=[unprintable]" for an unset credential property,
+    # so read the unit text, drop-ins included, for these directives instead.
+    directives = ("EnvironmentFile", "LoadCredential", "LoadCredentialEncrypted",
+                  "SetCredential", "SetCredentialEncrypted", "ImportCredential")
+    text = output(*control, "cat", unit)
+    require(not prop("EnvironmentFiles") and not any(
+                line.split("=", 1)[0].strip() in directives
+                for line in text.splitlines() if "=" in line),
             "External unit configuration requires a separate operator-reviewed upgrade.")
     settings = ("ORIGIN", "STATE_DIR", "AUTH_KEY_FILE", "CREDENTIALS_DIRECTORY", "DEMO")
     declared = prop("Environment") + " " + prop("PassEnvironment")

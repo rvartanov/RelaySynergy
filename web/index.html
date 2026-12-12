@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>VibeRelay · Voice</title
+  ><link rel="stylesheet" href="/style.css" />
+  <main>
+    <header>
+      <strong><i>≋</i> VibeRelay</strong
+      ><button hidden id="exit">Sign out</button>
+    </header>
+    <section id="gate" hidden>
+      <h1>Connect to VibeRelay</h1>
+      <p>Enter your private bridge key to continue.</p>
+      <form id="unlock">
+        <input
+          id="pass"
+          type="password"
+          placeholder="Bridge key"
+          autocomplete="current-password"
+          required
+        /><button>Unlock</button>
+      </form>
+      <a hidden id="oauth" href="/login">Sign in with ChatGPT</a>
+      <p id="error"></p>
+    </section>
+    <section hidden id="room">
+      <div id="badge"></div>
+      <h1>Voice studio</h1>
+      <div id="stage">
+        <div id="orb"><canvas width="170" height="90"></canvas></div>
+        <div role="status" id="state">Ready</div>
+      </div>
+      <div class="row">
+        <label>AI provider<select id="agent"></select></label>
+        <label
+          >Conversation<select id="mode">
+            <option value="chain">Chained</option>
+            <option value="native">Muse Live</option>
+            <option value="live">OpenAI Realtime</option>
+          </select></label
+        >
+      </div>
+      <div class="row" id="speech">
+        <label>Speech to text<select id="stt"></select></label
+        ><label>Text to speech<select id="tts"></select></label>
+      </div>
+      <div id="prefs">
+        <label>Language<select id="lang"></select></label
+        ><label>Voice<select id="voice"></select></label>
+      </div>
+      <p id="note"></p>
+      <div class="row">
+        <button id="call">Start call</button
+        ><button id="skip" hidden>Skip audio</button>
+      </div>
+      <div id="log" aria-live="polite"></div>
+      <form id="chat">
+        <input
+          id="text"
+          placeholder="Type a message"
+          maxlength="8000"
+          required
+        /><button>Send</button>
+      </form>
+      <div id="connections"></div>
+      <button id="clear">Clear local chat</button>
+      <footer>
+        AI-generated voices · Messages can trigger actions in your agent.
+      </footer>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</html>

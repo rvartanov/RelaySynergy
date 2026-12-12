@@ -1,0 +1,44 @@
+{
+  "Ollama": {
+    "kind": "chat",
+    "model": "llama3.2",
+    "url": "http://127.0.0.1:11434/v1/chat/completions"
+  },
+  "Remote agent": {
+    "kind": "mcp",
+    "url": "https://agent.example.org/mcp",
+    "tool": "ask",
+    "field": "text",
+    "key": "AGENT_TOKEN"
+  },
+  "OAuth agent": {
+    "kind": "chat",
+    "model": "example",
+    "url": "https://agent.example.org/v1/chat/completions",
+    "oauth": {
+      "client_id": "AGENT_CLIENT_ID",
+      "client_secret": "AGENT_CLIENT_SECRET",
+      "authorize_url": "https://agent.example.org/oauth/authorize",
+      "access_token_url": "https://agent.example.org/oauth/token",
+      "scope": "chat"
+    }
+  },
+  "Local STT": {
+    "kind": "stt",
+    "url": "http://127.0.0.1:8090/v1/audio/transcriptions",
+    "model": "whisper-1"
+  },
+  "Kokoro": {
+    "kind": "tts",
+    "url": "http://127.0.0.1:8880/v1/audio/speech",
+    "model": "kokoro",
+    "voices": ["af_heart", "bf_emma"]
+  },
+  "ElevenLabs": {
+    "kind": "eleven",
+    "url": "https://api.elevenlabs.io/v1/text-to-speech",
+    "model": "eleven_multilingual_v2",
+    "key": "ELEVENLABS_KEY",
+    "voices": ["JBFqnCBsd6RMkjVDRZzb"]
+  }
+}

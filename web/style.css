@@ -1,0 +1,181 @@
+:root {
+  color-scheme: dark;
+  font: 16px system-ui;
+  color: #eff4ff;
+  background: #0a101d;
+  --teal: #66efd0;
+}
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 50% 30%, #152842, transparent 65%);
+  min-height: 100vh;
+}
+main {
+  max-width: 510px;
+  margin: auto;
+  padding: 20px;
+}
+header,
+.row,
+form,
+#prefs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  justify-content: space-between;
+  margin-bottom: 32px;
+}
+strong {
+  font-size: 21px;
+  letter-spacing: -0.7px;
+}
+i,
+a,
+#badge {
+  color: var(--teal);
+}
+i {
+  font-size: 30px;
+  vertical-align: middle;
+}
+h1 {
+  font-size: 32px;
+  letter-spacing: -1.3px;
+  margin: 6px 0;
+}
+#badge,
+label,
+footer {
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+label,
+footer,
+p {
+  color: #aec1d6;
+}
+p,
+footer {
+  line-height: 1.55;
+  font-size: 14px;
+}
+label,
+#call,
+input {
+  flex: 1;
+  min-width: 0;
+}
+select,
+input,
+button {
+  font: inherit;
+  font-size: 16px;
+  border: 1px solid #35445c;
+  border-radius: 14px;
+  padding: 13px;
+  color: inherit;
+  background: #141f32;
+}
+select {
+  display: block;
+  width: 100%;
+  margin: 5px 0 14px;
+  color: white;
+}
+button {
+  background: var(--teal);
+  color: #08241f;
+  font-weight: 650;
+  cursor: pointer;
+  border: none;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#exit,
+#skip {
+  color: #c6d6ee;
+  background: #202e44;
+  font-size: 14px;
+}
+#stage {
+  text-align: center;
+  padding: 16px 0 24px;
+}
+#orb {
+  margin: 0 auto 15px;
+  display: grid;
+  place-items: center;
+  width: 158px;
+  height: 158px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 60px #28dbc026,
+    inset 0 0 32px #4cdac744;
+  border: 1px solid #63dcca85;
+  background: radial-gradient(circle at 30% 16%, #316171, #132434 70%);
+}
+canvas {
+  width: 142px;
+}
+#state {
+  font-size: 14px;
+  color: #92e9db;
+}
+#log {
+  max-height: 34vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#log p {
+  color: #ebf1fa;
+  padding: 12px;
+  background: #17263a;
+  border-radius: 14px;
+}
+#log b {
+  color: var(--teal);
+  display: block;
+  font-size: 12px;
+}
+form,
+footer,
+a {
+  margin-top: 20px;
+}
+a {
+  display: block;
+}
+footer {
+  font-size: 12px;
+}
+#note {
+  margin: 0 0 14px;
+}
+#call.on {
+  background: #ffafa2;
+}
+#prefs[hidden],
+[hidden] {
+  display: none;
+}
+#clear {
+  font-size: 13px;
+  background: transparent;
+  color: var(--teal);
+  padding: 16px 0 0;
+}
+#orb {
+  width: 128px;
+  height: 128px;
+}
+#stage {
+  padding: 8px 0 18px;
+}
+header {
+  margin-bottom: 18px;
+}

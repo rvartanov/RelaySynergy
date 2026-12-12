@@ -4,6 +4,7 @@ import hashlib
 import json
 import secrets
 from unittest.mock import AsyncMock, patch
+from urllib.parse import urlsplit
 
 import cbor2
 import pyotp
@@ -70,7 +71,10 @@ class OwnerTests(test_relay.WebFixture):
         )
         self.assertEqual(self.client.post("/mcp/", json={}).status_code, 401)
         self.assertEqual(self.client.post("/logout").status_code, 200)
-        self.client.cookies.set(self.owner.cookie, second)
+        # Same domain as the server's cookie, so the next sign-in replaces it as a browser would.
+        self.client.cookies.set(
+            self.owner.cookie, second, domain=urlsplit(s.origin).hostname
+        )
         self.assertNotIn("ok", self.client.get("/info").json())
         self.primary()
         self.assertEqual(

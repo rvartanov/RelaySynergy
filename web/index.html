@@ -3,27 +3,34 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width, initial-scale=1"
-  /><title>VibeRelay · Voice</title
+  /><title>RelaySynergy · Voice</title
   ><link rel="stylesheet" href="/style.css" />
   <main>
     <header>
-      <strong><i>≋</i> VibeRelay</strong
+      <strong><i>≋</i> RelaySynergy</strong
       ><button hidden id="exit">Sign out</button>
     </header>
     <section id="gate" hidden>
-      <h1>Connect to VibeRelay</h1>
-      <p>Enter your private bridge key to continue.</p>
-      <form id="unlock">
-        <input
-          id="pass"
-          type="password"
-          placeholder="Bridge key"
-          autocomplete="current-password"
-          required
-        /><button>Unlock</button>
+      <h1 id="gate-title">Sign in</h1>
+      <form id="primary" method="post" hidden>
+        <label><span id="username-label">Username</span>
+          <input id="username" name="username" maxlength="128" autocapitalize="none" autocomplete="username" required />
+        </label>
+        <label><span id="password-label">Password</span>
+          <input id="pass" type="password" name="password" maxlength="256" autocomplete="current-password" required />
+        </label>
+        <button id="submit-password">Continue</button>
+        <a hidden id="oauth" href="/login">Sign in with ChatGPT</a>
       </form>
-      <a hidden id="oauth" href="/login">Sign in with ChatGPT</a>
-      <p id="error"></p>
+      <form id="second" method="post" hidden>
+        <label><span id="totp-label">Authenticator code</span>
+          <input id="otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required />
+        </label>
+        <button id="verify-code">Verify</button>
+        <button class="secondary" id="verify-key" type="button">Use a passkey instead</button>
+        <button class="secondary" id="cancel" type="button">Back to sign-in</button>
+      </form>
+      <p role="alert" id="error"></p>
     </section>
     <section hidden id="room">
       <div id="badge"></div>
@@ -66,10 +73,18 @@
       </form>
       <div id="connections"></div>
       <button id="clear">Clear local chat</button>
+      <a id="settings" href="/settings.html">Settings</a>
+      <details id="security">
+        <summary id="security-label">Account security</summary>
+        <p id="enroll-hint">Add a passkey within five minutes of signing in. Your authenticator still works. Other sessions will end.</p>
+        <button id="enroll" class="secondary">Add a passkey</button>
+        <p role="status" id="enroll-result"></p>
+      </details>
       <footer>
         AI-generated voices · Messages can trigger actions in your agent.
       </footer>
     </section>
   </main>
+  <script src="/auth.js"></script>
   <script src="/app.js"></script>
 </html>

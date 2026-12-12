@@ -1,17 +1,19 @@
 #!/bin/sh
+# Prepare an isolated checkout without starting a service or configuring accounts.
 set -eu
 cd "$(dirname "$0")"
 umask 077
+case ${1-} in
+  '') lock=requirements.lock ;;
+  --local) lock=requirements-local.lock ;;
+  *) echo 'Usage: sh setup.sh [--local]' >&2; exit 2 ;;
+esac
+[ "$#" -le 1 ] || { echo 'Usage: sh setup.sh [--local]' >&2; exit 2; }
+[ "$(id -u)" != 0 ] || { echo 'Use an unprivileged user.' >&2; exit 1; }
+[ ! -L .venv ] || { echo 'Managed environment: use upgrade-linux.sh.' >&2; exit 1; }
 python3 -m venv .venv
-req=requirements.txt
-if [ "${1:-}" = "--local" ]; then req=requirements-local.txt; fi
-.venv/bin/python -m pip install -r "$req"
-if [ ! -f .env ]; then
-  .venv/bin/python - <<'PY'
-from pathlib import Path
-import secrets
-with Path(".env").open("x") as f:
-    f.write(Path(".env.example").read_text().replace("BRIDGE_PASSWORD=","BRIDGE_PASSWORD="+secrets.token_urlsafe(32)))
-PY
+.venv/bin/python -m pip install --require-hashes -r "$lock"
+if [ ! -e .env ] && [ ! -L .env ]; then
+  (set -C; cat .env.example > .env)
 fi
-echo 'Use BRIDGE_PASSWORD from .env to sign in. Run .venv/bin/python server.py'
+printf '%s\n' 'Dependencies installed. No service started, credentials generated, or providers contacted.' 'See README.md and SECURITY.md before setting up owner sign-in.'

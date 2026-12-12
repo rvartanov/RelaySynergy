@@ -1,6 +1,8 @@
 import asyncio
 import importlib.util
 import logging
+import math
+import time
 import secrets
 import sys
 from contextlib import asynccontextmanager
@@ -8,21 +10,30 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from authlib.integrations.starlette_client import OAuth
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+)
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.sessions import SessionMiddleware
 
+import auth
 import bridge as b
 import providers as pr
+from relay_settings import settings_router
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("websockets").setLevel(logging.WARNING)
 origin = b.env("ORIGIN", "http://127.0.0.1:8787").rstrip("/")
-password = b.env("BRIDGE_PASSWORD", "")
-token = b.env("MCP_TOKEN", "")
+token_hash = b.env("MCP_TOKEN_SHA256", "")
 email = b.env("OWNER_EMAIL", "")
 cid = b.env("OPENAI_CLIENT_ID")
 oidc = bool(cid and email)
@@ -41,7 +52,7 @@ if oidc:
         },
     )
 mcp = FastMCP(
-    "VibeRelay",
+    "RelaySynergy",
     streamable_http_path="/",
     stateless_http=True,
     json_response=True,
@@ -129,35 +140,82 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.state.auth = auth.OwnerAuth.configured(Path(__file__).resolve().parent)
+app.state.oauth_pending = {}
+app.include_router(auth.router)
+app.include_router(
+    settings_router(
+        origin=origin,
+        owner=lambda req: req.app.state.auth.phase(req) == "active",
+        connections=connections,
+        oidc=oidc,
+        incoming=len(token_hash) == 64
+        and all(c in "0123456789abcdef" for c in token_hash),
+    )
+)
+# This short-lived cookie is only for OAuth state and PKCE, never authorization.
 app.add_middleware(
     SessionMiddleware,
     secret_key=secrets.token_hex(32),
     https_only=origin.startswith("https:"),
-    max_age=28800,
+    session_cookie="__Host-relay-oauth" if app.state.auth.secure else "relay-oauth",
+    max_age=600,
     same_site="lax",
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def bad_request(req, exc):
+    # Never echo passwords, assertions or other invalid request fields.
+    return JSONResponse({"detail": "Invalid request"}, 400)
 
 
 @app.middleware("http")
 async def guard(req, call_next):
     if req.headers.get("host") != urlsplit(origin).netloc:
         return JSONResponse({}, 400)
-    if req.url.path.startswith("/mcp"):
-        if len(token) < 32 or not secrets.compare_digest(
-            req.headers.get("authorization", ""), "Bearer " + token
+    if req.url.path == "/mcp" or req.url.path.startswith("/mcp/"):
+        scheme, _, credential = req.headers.get("authorization", "").partition(" ")
+        if (
+            scheme.lower() != "bearer"
+            or len(credential) < 32
+            or not secrets.compare_digest(
+                auth.digest(credential).hex().encode(), token_hash.encode()
+            )
         ):
             return JSONResponse({}, 401)
-    elif req.method == "POST" and req.headers.get("origin") != origin:
-        return JSONResponse({}, 403)
+    elif req.method not in ("GET", "HEAD", "OPTIONS"):
+        if req.headers.get("origin") != origin or req.headers.get("x-relay") != "1":
+            return JSONResponse({}, 403)
+        if req.url.path.startswith("/auth/"):
+            size = req.headers.get("content-length", "")
+            if (
+                not size.isascii()
+                or not size.isdecimal()
+                or len(size) > 6
+                or int(size) > 65536
+            ):
+                return JSONResponse({}, 413)
+            if req.headers.get("content-type", "").split(";")[0] != "application/json":
+                return JSONResponse({}, 415)
     r = await call_next(req)
     r.headers["Cache-Control"] = "no-store"
     r.headers["Referrer-Policy"] = "no-referrer"
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    if origin.startswith("https:"):
+        r.headers["Strict-Transport-Security"] = "max-age=31536000"
     r.headers["Content-Security-Policy"] = (
         "default-src 'self'; connect-src 'self' "
         + origin.replace("http", "ws", 1)
-        + "; frame-ancestors 'none'; base-uri 'none'"
+        + "; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
     )
     return r
+
+
+@app.get("/health")
+def health(req: Request):
+    ready = req.app.state.auth.ready()
+    return JSONResponse({"ready": ready}, 200 if ready else 503)
 
 
 @app.get("/login")
@@ -174,42 +232,47 @@ async def callback(req: Request):
     try:
         claims = (await oauth.chatgpt.authorize_access_token(req))["userinfo"]
     except Exception:
-        raise HTTPException(403, "Sign-in failed")
+        auth.audit("oidc-callback", "rejected", actor="unknown")
+        raise HTTPException(403, "Sign-in failed") from None
     if (
-        claims.get("email_verified") is not True
-        or claims.get("email", "").casefold() != email.casefold()
+        not isinstance(claims, dict)
+        or claims.get("email_verified") is not True
+        or not isinstance(claims.get("email"), str)
+        or claims["email"].casefold() != email.casefold()
     ):
-        raise HTTPException(403)
-    req.session.clear()
-    req.session["ok"] = True
-    return RedirectResponse("/")
-
-
-@app.post("/unlock")
-async def unlock(req: Request):
-    entered = (await req.json()).get("password", "")
-    if (
-        len(password) < 24
-        or not isinstance(entered, str)
-        or not secrets.compare_digest(entered.encode(), password.encode())
-    ):
-        await asyncio.sleep(0.6)
-        raise HTTPException(403, "Invalid or disabled access key")
-    req.session["ok"] = True
-    return {}
+        with req.app.state.auth.attempt(req, "oidc"):
+            raise auth.InvalidLogin
+    response = RedirectResponse("/")
+    await asyncio.to_thread(req.app.state.auth.primary, req, response, valid_oidc=True)
+    return response
 
 
 @app.post("/logout")
-async def logout(req: Request):
+async def logout(req: Request, response: Response):
+    owner = req.app.state.auth
+    if owner.phase(req) == "active":
+        req.app.state.oauth_pending.clear()
+        pr.tokens.clear()
+        pr.history.clear()
+        auth.audit("disconnect-providers", "ok")
+    owner.revoke(req, response)
     req.session.clear()
-    pr.tokens.clear()
     return {}
+
+
+def pending_key(req, key):
+    # The OAuth state cookie alone cannot bind a callback to the active owner session.
+    session_id = req.cookies.get(req.app.state.auth.cookie, "")
+    request_id = req.session.get("pending-" + key, "")
+    return auth.digest(session_id + ":" + request_id)
 
 
 @app.get("/connect/{key}")
 async def connect(req: Request, key: str):
-    if not req.session.get("ok") or key not in connections:
+    if req.app.state.auth.phase(req) != "active" or key not in connections:
         raise HTTPException(403)
+    req.session["pending-" + key] = secrets.token_urlsafe(32)
+    req.app.state.oauth_pending[connections[key]] = pending_key(req, key)
     return await oauth.create_client(key).authorize_redirect(
         req, origin + "/return/" + key
     )
@@ -217,19 +280,44 @@ async def connect(req: Request, key: str):
 
 @app.get("/return/{key}")
 async def complete(req: Request, key: str):
-    if not req.session.get("ok") or key not in connections:
+    if req.app.state.auth.phase(req) != "active" or key not in connections:
+        raise HTTPException(403)
+    name = connections[key]
+    pending = req.app.state.oauth_pending
+    expected = pending_key(req, key)
+    if pending.get(name) != expected:
         raise HTTPException(403)
     try:
         result = await oauth.create_client(key).authorize_access_token(req)
+        token = result.get("access_token")
+        expiry = float(result.get("expires_at", time.time() + 300))
+        if (
+            not isinstance(token, str)
+            or not token.strip()
+            or not math.isfinite(expiry)
+            or expiry <= time.time()
+        ):
+            raise ValueError("Invalid token")
     except Exception:
-        raise HTTPException(403, "Authorization failed")
-    pr.tokens[connections[key]] = result
+        auth.audit("connect-provider", "failed")
+        raise HTTPException(403, "Authorization failed") from None
+    if pending.get(name) != expected or req.app.state.auth.phase(req) != "active":
+        raise HTTPException(403)
+    pending.pop(name)
+    req.session.pop("pending-" + key, None)
+    if pr.locks[name].locked() or req.app.state.audio_lock.locked():
+        raise HTTPException(409, "Provider in use. Reconnect after this turn.")
+    for pair in list(pr.history):
+        if pair[1] == name:
+            pr.history.pop(pair, None)
+    pr.tokens[name] = result
+    auth.audit("connect-provider", "ok")
     return RedirectResponse("/")
 
 
 @app.post("/clear")
 async def clear(req: Request):
-    if not req.session.get("ok"):
+    if req.app.state.auth.phase(req) != "active":
         raise HTTPException(403)
     agent = (await req.json())["agent"]
     if pr.locks[agent].locked():
@@ -240,8 +328,9 @@ async def clear(req: Request):
 
 @app.get("/info")
 async def info(req: Request):
-    if not req.session.get("ok"):
-        return {"oidc": oidc}
+    phase = req.app.state.auth.phase(req)
+    if phase != "active":
+        return {"oidc": oidc, "auth": phase or "primary"}
     return dict(
         ok=True,
         demo=b.demo,
@@ -259,7 +348,7 @@ async def info(req: Request):
 
 @app.post("/ask")
 async def ask(req: Request):
-    if not req.session.get("ok"):
+    if req.app.state.auth.phase(req) != "active":
         raise HTTPException(401)
     try:
         data = await req.json()
@@ -269,6 +358,7 @@ async def ask(req: Request):
 
 
 session_lock = asyncio.Lock()
+app.state.audio_lock = session_lock
 
 
 @app.websocket("/audio")
@@ -276,10 +366,21 @@ async def audio(ws: WebSocket):
     if (
         ws.headers.get("origin") != origin
         or ws.headers.get("host") != urlsplit(origin).netloc
-        or not ws.session.get("ok")
+        or ws.app.state.auth.phase(ws) != "active"
     ):
         return await ws.close()
     await ws.accept()
+    caller = asyncio.current_task()
+
+    async def monitor():
+        while True:
+            await asyncio.sleep(5)
+            if await asyncio.to_thread(ws.app.state.auth.phase, ws) != "active":
+                await ws.close(code=1008)
+                caller.cancel()
+                return
+
+    watcher = asyncio.create_task(monitor())
     try:
         if session_lock.locked():
             raise b.Problem("A call is already open.")
@@ -323,11 +424,36 @@ async def audio(ws: WebSocket):
             )
         except Exception:
             return
+    finally:
+        watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
     await ws.close()
 
 
+class PublicAssets(StaticFiles):
+    """Serve only shipped UI files, even if an operator misplaces private state."""
+
+    files = {
+        "index.html",
+        "style.css",
+        "app.js",
+        "auth.js",
+        "pcm.js",
+        "settings.html",
+        "settings.css",
+        "settings.js",
+    }
+
+    async def get_response(self, path, scope):
+        if path in ("", "."):
+            path = "index.html"
+        if path not in self.files:
+            raise HTTPException(404)
+        return await super().get_response(path, scope)
+
+
 app.mount("/mcp", remote)
-app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))
+app.mount("/", PublicAssets(directory=Path(__file__).parent / "web"))
 if __name__ == "__main__":
     if "--stdio" in sys.argv:
         mcp.run()

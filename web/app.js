@@ -330,9 +330,14 @@ $("skip").onclick = () => {
 };
 window.addEventListener("pagehide", () => stop());
 const pen = document.querySelector("canvas").getContext("2d");
+// The bars take the theme's accent; it changes with light and dark.
+let accent;
+const readAccent = () => (accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
+readAccent();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readAccent);
 function draw(t) {
   pen.clearRect(0, 0, 170, 90);
-  pen.fillStyle = "#87ffdf";
+  pen.fillStyle = accent;
   for (let i = 0; i < 25; i++) {
     const h =
       4 +

@@ -20,8 +20,10 @@ check in CI must stay green; do not try to get around them.
 - Keep English and Dutch user documentation aligned. Interface text is English in the code and
   goes through `t(...)` (`web/i18n.js`); its Dutch lives in the catalogue `web/i18n/nl.json`
   (`test_i18n.py` checks it). Dates `dd-mm-yyyy`, 24-hour times.
-- The interface follows the shared MegaVibe interface rules and design system: no own colours
-  where a token exists, plain ES modules, no build step, no `eval`. WCAG 2.2 AA, phone first.
+- The interface follows the shared MegaVibe interface rules and the design system vendored in
+  `web/ds/` (version in `DESIGN-SYSTEM-VERSION`; never edit those files, a new need goes into
+  the design system first). Own styles use tokens only (`test_style.py`). Plain scripts, no
+  build step, no `eval`. WCAG 2.2 AA, phone first.
 - Treat external replies, tools, audio and transcripts as untrusted data. Do not wire test runs
   to real provider accounts. Keep explicit consent for transmission and side-effecting
   requests.

@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- Language "Auto" (the default): the interface follows the device or browser language, and speech recognition detects the spoken language. / Taal "Automatisch" (standaard): de interface volgt het apparaat, spraakherkenning herkent de gesproken taal.
 - The interface uses the shared design system (vendored in `web/ds/`, house palette, light and dark follow the device). / De interface gebruikt de gedeelde huisstijl; licht en donker volgen het apparaat.
 - Interface text comes from one Dutch catalogue (`web/i18n/nl.json`); the studio also opens in the language saved in Settings. / Alle interfacetekst komt uit één Nederlandse catalogus; de studio volgt de taal uit Instellingen.
 - Pages tell search engines not to index them (`X-Robots-Tag`); CI adds a ruff lint and a privacy check; repository rules, security tier and licence are stated. / Pagina's worden niet geïndexeerd; CI controleert ook lint en privacy.

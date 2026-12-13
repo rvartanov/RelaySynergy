@@ -39,7 +39,7 @@ python -m piper_tts.download_voices en_US-lessac-low
 PIPER_VOICES='{"Lessac English":"/absolute/path/en_US-lessac-low.onnx"}'
 ```
 
-Use a local agent such as Ollama for a fully local chain after the model downloads. Muse still requires a paired account and its network service. Chosen languages guide transcription and device voice filtering. The agent determines the reply language. Native Muse controls its own voice.
+Use a local agent such as Ollama for a fully local chain after the model downloads. Muse still requires a paired account and its network service. Chosen languages guide transcription and device voice filtering; Auto (the default) lets the speech service detect the language and picks device voices in the device language. The agent determines the reply language. Native Muse controls its own voice.
 
 ## Agent setup
 

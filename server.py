@@ -29,6 +29,7 @@ import auth
 import bridge as b
 import providers as pr
 import relay_keys
+import relay_prefs
 from relay_settings import settings_router
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -147,6 +148,10 @@ app.include_router(auth.router)
 key_store = relay_keys.KeyStore(
     lambda: app.state.auth.db.parent / "keys.json", lambda: app.state.auth.subcipher(b"relaysynergy-keys")
 )
+try:
+    relay_prefs.prefs.load(app.state.auth.db.parent / "preferences.json")
+except (OSError, ValueError) as exc:
+    logging.getLogger("uvicorn.error").warning("Preferences not loaded: %s", type(exc).__name__)
 key_store.server = {n: b.env(n) for n in relay_keys.names() if b.env(n)}
 try:
     key_store.apply()

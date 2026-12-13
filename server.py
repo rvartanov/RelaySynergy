@@ -501,6 +501,8 @@ class PublicAssets(StaticFiles):
         "settings.html",
         "settings.css",
         "settings.js",
+        "i18n.js",
+        "i18n/nl.json",
     }
 
     async def get_response(self, path, scope):

@@ -1,9 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-let dutch = navigator.language.toLowerCase().startsWith("nl");
 let languageLoaded = false;
-const t = (en, nl) => dutch ? nl : en;
 const group = {
   chat: "agents", anthropic: "agents", mcp: "agents", audio: "speech", stt: "speech",
   tts: "speech", eleven: "speech", inbound: "access", identity: "access",
@@ -27,73 +25,59 @@ function when(seconds) {
 
 function status(item) {
   return {
-    missing: t("Setup needed", "Nog instellen"),
-    configured: t("Ready", "Klaar"),
-    unverified: t("Pairing not verified", "Koppeling niet getest"),
-    installed: t("Package installed", "Pakket geïnstalleerd"),
-    device: window.speechSynthesis ? t("Browser supported", "Browser ondersteund") : t("Unavailable", "Niet beschikbaar"),
-    authorize: t("Sign in", "Inloggen"),
-    renew: t("Reconnect", "Opnieuw koppelen"),
-    token: t("Signed in", "Ingelogd"),
-    key: t("Key missing", "Sleutel ontbreekt"),
-    client: t("OAuth not enabled", "OAuth niet actief"),
+    missing: t("Setup needed"),
+    configured: t("Ready"),
+    unverified: t("Pairing not verified"),
+    installed: t("Package installed"),
+    device: window.speechSynthesis ? t("Browser supported") : t("Unavailable"),
+    authorize: t("Sign in"),
+    renew: t("Reconnect"),
+    token: t("Signed in"),
+    key: t("Key missing"),
+    client: t("OAuth not enabled"),
   }[item.status];
 }
 
 function explanation(item) {
   const setup = {
-    musemcp: t("Muse through the muse-mcp service on this server. Its secret is below.",
-      "Muse via de muse-mcp-dienst op deze server. Het geheim staat hieronder."),
-    muse: t("Install Muse Gadget SDK and pair on the server. Check pairing with musegadget doctor.",
-      "Installeer Muse Gadget SDK en koppel op de server. Controleer met musegadget doctor."),
-    native: t("Requires a paired Python SDK, MUSE_VM_ID and voice admission from Muse.",
-      "Vereist de gekoppelde Python-SDK, MUSE_VM_ID en spraaktoegang van Muse."),
-    gpt: t("Add an OpenAI API key for GPT below. It is separate from the voice key. API usage is billed separately.",
-      "Voeg hieronder een OpenAI API-sleutel voor GPT toe. Die staat los van de stemsleutel. API-gebruik kost apart geld."),
-    claude: t("Add an Anthropic API key below. Separate from Claude.ai chats.",
-      "Voeg hieronder een Anthropic API-sleutel toe. Staat los van Claude.ai-chats."),
-    hermes: t("Hermes also needs HERMES_URL on the server. Add a key below if it asks for one.",
-      "Hermes heeft ook HERMES_URL op de server nodig. Voeg hieronder een sleutel toe als die erom vraagt."),
-    audio: t("Transcription, voices and live conversations use the OpenAI API key. Pick the models below. Separate API billing applies.",
-      "Transcriptie, stemmen en live gesprekken gebruiken de OpenAI API-sleutel. Kies hieronder de modellen. Hiervoor betaal je apart."),
-    whisper: t("Local recognition on this server. A larger model is more accurate but slower.",
-      "Lokale herkenning op deze server. Een groter model is nauwkeuriger maar trager."),
-    piper: t("Local speech with Piper. Voices installed: ", "Lokale spraak met Piper. Geïnstalleerde stemmen: ") + item.count + ". " +
-      t("Pick the voice in the studio.", "De stem kies je in de studio."),
-    device: t("Playback uses a local voice for the selected language. Without a match, text only.",
-      "Afspelen gebruikt een lokale stem in de gekozen taal. Zonder passende stem krijg je alleen tekst."),
-    inbound: t("For trusted clients at /mcp/. Set MCP_TOKEN_SHA256 on the server. Not an OAuth gateway.",
-      "Voor vertrouwde clients op /mcp/. Stel MCP_TOKEN_SHA256 op de server in. Geen OAuth-gateway."),
-    oidc: t("Owner sign-in only, not API access. Register /callback and set OPENAI_CLIENT_ID and OWNER_EMAIL.",
-      "Alleen eigenaarlogin, geen API-toegang. Registreer /callback en stel OPENAI_CLIENT_ID en OWNER_EMAIL in."),
+    musemcp: t("Muse through the muse-mcp service on this server. Its secret is below."),
+    muse: t("Install Muse Gadget SDK and pair on the server. Check pairing with musegadget doctor."),
+    native: t("Requires a paired Python SDK, MUSE_VM_ID and voice admission from Muse."),
+    gpt: t("Add an OpenAI API key for GPT below. It is separate from the voice key. API usage is billed separately."),
+    claude: t("Add an Anthropic API key below. Separate from Claude.ai chats."),
+    hermes: t("Hermes also needs HERMES_URL on the server. Add a key below if it asks for one."),
+    audio: t("Transcription, voices and live conversations use the OpenAI API key. Pick the models below. Separate API billing applies."),
+    whisper: t("Local recognition on this server. A larger model is more accurate but slower."),
+    piper: t("Local speech with Piper. Voices installed: {count}. Pick the voice in the studio.", { count: item.count }),
+    device: t("Playback uses a local voice for the selected language. Without a match, text only."),
+    inbound: t("For trusted clients at /mcp/. Set MCP_TOKEN_SHA256 on the server. Not an OAuth gateway."),
+    oidc: t("Owner sign-in only, not API access. Register /callback and set OPENAI_CLIENT_ID and OWNER_EMAIL."),
   };
   if (item.setup !== "provider") return setup[item.setup];
   if (item.status === "client")
-    return t("Sign-in with this service needs OAuth client details on the server.",
-      "Inloggen bij deze dienst vraagt OAuth-clientgegevens op de server.");
+    return t("Sign-in with this service needs OAuth client details on the server.");
   if (item.oauth)
-    return t("Sign in with this service. Signing out or a server restart clears the local token.",
-      "Log in bij deze dienst. Uitloggen of herstarten van de server wist het lokale token.");
+    return t("Sign in with this service. Signing out or a server restart clears the local token.");
   return {
-    mcp: t("Outgoing MCP: one server-approved tool.", "Uitgaande MCP: één vooraf toegestane tool."),
-    chat: t("Messages go to this service.", "Berichten gaan naar deze dienst."),
-    anthropic: t("Separate from your Claude.ai history.", "Los van je Claude.ai-geschiedenis."),
-    stt: t("Speech to text · Receives audio.", "Spraak naar tekst · Ontvangt audio."),
-    tts: t("Text to speech · Receives replies.", "Tekst naar spraak · Ontvangt antwoorden."),
-    eleven: t("ElevenLabs · Receives replies.", "ElevenLabs · Ontvangt antwoorden."),
+    mcp: t("Outgoing MCP: one server-approved tool."),
+    chat: t("Messages go to this service."),
+    anthropic: t("Separate from your Claude.ai history."),
+    stt: t("Speech to text · Receives audio."),
+    tts: t("Text to speech · Receives replies."),
+    eleven: t("ElevenLabs · Receives replies."),
   }[item.kind];
 }
 
 const keyTitles = {
-  OPENAI_API_KEY: t("OpenAI voice", "OpenAI stem"), OPENAI_CHAT_KEY: t("OpenAI agent (GPT)", "OpenAI agent (GPT)"), ANTHROPIC_API_KEY: "Anthropic API", ELEVENLABS_KEY: "ElevenLabs",
+  OPENAI_API_KEY: t("OpenAI voice"), OPENAI_CHAT_KEY: t("OpenAI agent (GPT)"), ANTHROPIC_API_KEY: "Anthropic API", ELEVENLABS_KEY: "ElevenLabs",
   HERMES_KEY: "Hermes", MUSE_MCP_SECRET: "muse-mcp",
 };
-const keyName = (k, i) => k.label || t("Key ", "Sleutel ") + (i + 1);
+const keyName = (k, i) => k.label || t("Key {number}", { number: i + 1 });
 
 function activeLabel(name) {
   const entry = keys?.names.find((e) => e.name === name);
   if (!entry || entry.blocked || !entry.active) return null;
-  if (entry.active === "server") return t("server key", "serversleutel");
+  if (entry.active === "server") return t("server key");
   const i = entry.items.findIndex((k) => k.id === entry.active);
   return i < 0 ? null : keyName(entry.items[i], i);
 }
@@ -124,18 +108,18 @@ function choices(item, box) {
     for (const name of item.models) model.add(new Option(name, name, false, name === item.model));
   }
   if (item.slots.length > 1) {
-    slot = select(t("Key name", "Sleutelnaam"));
+    slot = select(t("Key name"));
     for (const k of item.slots) {
       const option = new Option(item.env[k.index] || String(k.index + 1), k.index, false, k.selected);
       if (!k.available) {
         option.disabled = true;
-        option.text += t(" (no key yet)", " (nog geen sleutel)");
+        option.text = t("{name} (no key yet)", { name: option.text });
       }
       slot.add(option);
     }
   }
   if (!model && !slot) return;
-  const save = node("button", t("Save", "Opslaan"));
+  const save = node("button", t("Save"));
   const changes = () => {
     const body = {};
     if (model && model.value !== item.model) body.model = model.value;
@@ -147,7 +131,7 @@ function choices(item, box) {
   form.onsubmit = (e) => {
     e.preventDefault();
     if (!save.disabled) load({ settings: { id: item.id, ...changes() } },
-      t("Saved. Earlier chat context for this service was cleared.", "Opgeslagen. De eerdere chatcontext van deze dienst is gewist."));
+      t("Saved. Earlier chat context for this service was cleared."));
   };
   form.append(save);
   box.append(form);
@@ -155,32 +139,32 @@ function choices(item, box) {
 
 function reasonText(code) {
   return {
-    "provider-no-oauth": t("This service offers no OAuth sign-in for API use.", "Deze dienst biedt geen OAuth-inlog voor API-gebruik."),
-    "provider-no-mcp": t("This service has no MCP connection for chat.", "Deze dienst heeft geen MCP-koppeling voor chat."),
-    "provider-no-api": t("Muse has no public API.", "Muse heeft geen openbare API."),
-    "provider-fixed": t("Set on the server; another way needs a new route there.", "Vastgelegd op de server; een andere manier vraagt daar een nieuwe route."),
-    "muse-mcp-missing": t("muse-mcp is not set up on the server.", "muse-mcp is niet ingesteld op de server."),
-    "muse-sdk-missing": t("Muse Gadget SDK is not installed on the server.", "Muse Gadget SDK is niet geïnstalleerd op de server."),
-    "not-downloaded": t("Not downloaded yet.", "Nog niet gedownload."),
-    "downloading": t("Downloading… refresh in a minute.", "Bezig met downloaden… ververs over een minuut."),
-    "download-failed": t("Download failed. Try again.", "Downloaden mislukt. Probeer opnieuw."),
+    "provider-no-oauth": t("This service offers no OAuth sign-in for API use."),
+    "provider-no-mcp": t("This service has no MCP connection for chat."),
+    "provider-no-api": t("Muse has no public API."),
+    "provider-fixed": t("Set on the server; another way needs a new route there."),
+    "muse-mcp-missing": t("muse-mcp is not set up on the server."),
+    "muse-sdk-missing": t("Muse Gadget SDK is not installed on the server."),
+    "not-downloaded": t("Not downloaded yet."),
+    "downloading": t("Downloading… refresh in a minute."),
+    "download-failed": t("Download failed. Try again."),
   }[code] || code;
 }
 
 const viaNames = () => ({
-  api: t("API key", "API-sleutel"), oauth: "OAuth", mcp: "MCP", sdk: t("Local SDK", "Lokale SDK"),
+  api: t("API key"), oauth: "OAuth", mcp: "MCP", sdk: t("Local SDK"),
 });
 const fieldNames = () => ({
-  model: t("Model size", "Modelgrootte"), stt_model: t("Speech to text", "Spraak naar tekst"),
-  tts_model: t("Text to speech", "Tekst naar spraak"), realtime_model: t("Live (Realtime)", "Live (Realtime)"),
-  speed: t("Speaking pace", "Spreektempo"), chat: t("Chat", "Chat"),
+  model: t("Model size"), stt_model: t("Speech to text"),
+  tts_model: t("Text to speech"), realtime_model: t("Live (Realtime)"),
+  speed: t("Speaking pace"), chat: t("Chat"),
 });
 const valueNames = () => ({
-  slow: t("Slow", "Langzaam"), normal: t("Normal", "Normaal"), fast: t("Fast", "Snel"),
+  slow: t("Slow"), normal: t("Normal"), fast: t("Fast"),
 });
 const speedHints = () => ({
-  fastest: t("fastest", "snelst"), fast: t("fast", "snel"), balanced: t("balanced", "gemiddeld"),
-  slow: t("slow, more accurate", "traag, nauwkeuriger"), slowest: t("slowest, most accurate", "traagst, nauwkeurigst"),
+  fastest: t("fastest"), fast: t("fast"), balanced: t("balanced"),
+  slow: t("slow, more accurate"), slowest: t("slowest, most accurate"),
 });
 
 function radios(item, legend, choices, current, onpick, extra) {
@@ -196,7 +180,7 @@ function radios(item, legend, choices, current, onpick, extra) {
     input.disabled = !c.available || data.demo || !onpick;
     if (onpick) input.onchange = () => onpick(c.value);
     const label = node("span", c.label);
-    if (c.value === current) label.append(node("span", t("Active", "Actief"), "tag"));
+    if (c.value === current) label.append(node("span", t("Active"), "tag"));
     pick.append(input, label);
     row.append(pick);
     if (c.reason) row.append(node("span", reasonText(c.reason), "meta"));
@@ -216,14 +200,14 @@ function viaBlock(item, box) {
     .filter((c) => !NEVER.includes(c.reason))
     .map((c) => ({ ...c, label: names[c.value] }));
   if (choices.length < 2) {
-    box.append(node("p", t("Connection", "Koppeling") + " · " + names[item.via.value], "meta"));
+    box.append(node("p", t("Connection") + " · " + names[item.via.value], "meta"));
     return;
   }
   const pick = item.id === "pref:muse"
     ? (value) => load({ settings: { id: item.id, field: "via", value } },
-      t("Connection changed.", "Koppeling gewijzigd."))
+      t("Connection changed."))
     : null;
-  box.append(radios(item, t("Connection", "Koppeling"), choices, item.via.value, pick));
+  box.append(radios(item, t("Connection"), choices, item.via.value, pick));
 }
 
 function optionBlocks(item, box) {
@@ -231,22 +215,22 @@ function optionBlocks(item, box) {
   for (const o of item.options || []) {
     const choices = o.choices.map((c) => ({
       ...c,
-      label: c.hint?.size === "server" ? `${c.value} · ${t("set on the server", "ingesteld op de server")}`
+      label: c.hint?.size === "server" ? `${c.value} · ${t("set on the server")}`
         : c.hint ? `${c.value} · ${c.hint.size} · ${hints[c.hint.speed] || c.hint.speed}` : values[c.value] || c.value,
     }));
     const extra = item.download && o.field === "model"
       ? (c, row) => {
         if (c.available || c.reason === "downloading" || data.demo) return;
-        const get = node("button", t("Download", "Downloaden"), "quiet");
+        const get = node("button", t("Download"), "quiet");
         get.type = "button";
-        get.setAttribute("aria-label", t("Download ", "Download ") + c.value);
+        get.setAttribute("aria-label", t("Download {model}", { model: c.value }));
         get.onclick = () => load({ settings: { id: item.id, action: "download", value: c.value } },
-          t("Download started. Refresh in a minute.", "Downloaden gestart. Ververs over een minuut."));
+          t("Download started. Refresh in a minute."));
         row.append(get);
       }
       : null;
     box.append(radios(item, names[o.field] || o.field, choices, o.value,
-      (value) => load({ settings: { id: item.id, field: o.field, value } }, t("Saved.", "Opgeslagen.")), extra));
+      (value) => load({ settings: { id: item.id, field: o.field, value } }, t("Saved.")), extra));
   }
 }
 
@@ -264,31 +248,30 @@ function keyModels(name, k, box) {
     for (const m of offered) select.add(new Option(m, m, false, m === k.models[field]));
     select.disabled = keys.demo || !k.readable;
     select.onchange = () => load({ keys: { action: "model", name, id: k.id, field, model: select.value } },
-      t("Model saved for this key.", "Model opgeslagen voor deze sleutel."));
+      t("Model saved for this key."));
     label.append(select);
     form.append(label);
   }
   if (!keys.demo && k.readable) {
-    const refresh = node("button", t("Fetch models", "Modellen ophalen"), "quiet");
+    const refresh = node("button", t("Fetch models"), "quiet");
     refresh.type = "button";
     refresh.onclick = () => load({ keys: { action: "models", name, id: k.id } },
-      t("Model list updated.", "Modellenlijst bijgewerkt."));
+      t("Model list updated."));
     form.append(refresh);
   }
   box.append(form);
-  if (k.fetched) box.append(node("p", t("Models fetched ", "Modellen opgehaald ") + when(k.fetched), "meta"));
+  if (k.fetched) box.append(node("p", t("Models fetched {date}", { date: when(k.fetched) }), "meta"));
 }
 
 function keyBlock(name, item, box) {
   const entry = keys?.names.find((e) => e.name === name);
   if (!entry) return;
   const set = node("fieldset", undefined, "keys");
-  set.append(node("legend", (keyTitles[name] || name) + " · " + t("keys", "sleutels")));
+  set.append(node("legend", (keyTitles[name] || name) + " · " + t("keys")));
   const users = data.services.filter((s) => s !== item && s.env.includes(name)).map((s) => s.label);
-  if (users.length) set.append(node("p", t("Also used by: ", "Ook gebruikt door: ") + users.join(", "), "meta"));
+  if (users.length) set.append(node("p", t("Also used by: {names}", { names: users.join(", ") }), "meta"));
   if (entry.blocked)
-    set.append(node("p", t("The active key cannot be read. Pick another one or add it again.",
-      "De actieve sleutel is onleesbaar. Kies een andere of voeg hem opnieuw toe."), "warn"));
+    set.append(node("p", t("The active key cannot be read. Pick another one or add it again."), "warn"));
   const radio = (id, disabled) => {
     const input = node("input");
     input.type = "radio";
@@ -297,42 +280,42 @@ function keyBlock(name, item, box) {
     input.checked = entry.active === id;
     input.disabled = disabled || keys.demo;
     input.onchange = () => load({ keys: { action: "select", name, id } },
-      t("Active key changed. Earlier chat context was cleared.", "Actieve sleutel gewijzigd. Eerdere chatcontext is gewist."));
+      t("Active key changed. Earlier chat context was cleared."));
     return input;
   };
   entry.items.forEach((k, i) => {
     const row = node("div", undefined, "key"), pick = node("label", undefined, "pick");
     const name_ = node("span", keyName(k, i));
-    if (entry.active === k.id && !entry.blocked) name_.append(node("span", t("Active", "Actief"), "tag"));
+    if (entry.active === k.id && !entry.blocked) name_.append(node("span", t("Active"), "tag"));
     pick.append(radio(k.id, !k.readable), name_);
     const value = node("code", undefined, "value");
-    if (!k.readable) value.textContent = t("Unreadable, add it again", "Onleesbaar, voeg opnieuw toe");
+    if (!k.readable) value.textContent = t("Unreadable, add it again");
     else if (k.value === null) value.textContent = "•".repeat(8);
     else value.textContent = shown.has(k.id) ? k.value : "•".repeat(8) + k.value.slice(-4);
     row.append(pick, value);
-    if (k.at) row.append(node("span", t("Added ", "Toegevoegd ") + when(k.at), "meta"));
+    if (k.at) row.append(node("span", t("Added {date}", { date: when(k.at) }), "meta"));
     if (!keys.demo) {
       const tools = node("span", undefined, "row-actions");
       if (k.readable && k.value !== null) {
-        const show = node("button", shown.has(k.id) ? t("Hide", "Verberg") : t("Show", "Toon"), "quiet");
+        const show = node("button", shown.has(k.id) ? t("Hide") : t("Show"), "quiet");
         show.type = "button";
-        show.setAttribute("aria-label", (shown.has(k.id) ? t("Hide ", "Verberg ") : t("Show ", "Toon ")) + keyName(k, i));
+        show.setAttribute("aria-label", t(shown.has(k.id) ? "Hide {key}" : "Show {key}", { key: keyName(k, i) }));
         show.onclick = () => {
           // Update in place: never re-render, so typed fields elsewhere keep their text.
           const open = !shown.has(k.id);
           open ? shown.add(k.id) : shown.delete(k.id);
           value.textContent = open ? k.value : "•".repeat(8) + k.value.slice(-4);
-          show.textContent = open ? t("Hide", "Verberg") : t("Show", "Toon");
-          show.setAttribute("aria-label", (open ? t("Hide ", "Verberg ") : t("Show ", "Toon ")) + keyName(k, i));
+          show.textContent = open ? t("Hide") : t("Show");
+          show.setAttribute("aria-label", t(open ? "Hide {key}" : "Show {key}", { key: keyName(k, i) }));
         };
         tools.append(show);
       }
-      const remove = node("button", t("Remove", "Verwijder"), "quiet");
+      const remove = node("button", t("Remove"), "quiet");
       remove.type = "button";
-      remove.setAttribute("aria-label", t("Remove ", "Verwijder ") + keyName(k, i));
+      remove.setAttribute("aria-label", t("Remove {key}", { key: keyName(k, i) }));
       remove.onclick = () => {
-        if (confirm(t(`Remove "${keyName(k, i)}"? It cannot be restored.`, `"${keyName(k, i)}" verwijderen? Dit kun je niet terugdraaien.`)))
-          load({ keys: { action: "remove", name, id: k.id } }, t("Key removed.", "Sleutel verwijderd."));
+        if (confirm(t('Remove "{name}"? It cannot be restored.', { name: keyName(k, i) })))
+          load({ keys: { action: "remove", name, id: k.id } }, t("Key removed."));
       };
       tools.append(remove);
       row.append(tools);
@@ -342,33 +325,33 @@ function keyBlock(name, item, box) {
   });
   if (entry.server) {
     const row = node("div", undefined, "key"), pick = node("label", undefined, "pick");
-    const label = node("span", t("Set on the server", "Ingesteld op de server"));
-    if (entry.active === "server") label.append(node("span", t("Active", "Actief"), "tag"));
+    const label = node("span", t("Set on the server"));
+    if (entry.active === "server") label.append(node("span", t("Active"), "tag"));
     pick.append(radio("server", false), label);
     row.append(pick);
     set.append(row);
   }
-  if (!entry.items.length && !entry.server) set.append(node("p", t("No key yet.", "Nog geen sleutel."), "meta"));
+  if (!entry.items.length && !entry.server) set.append(node("p", t("No key yet."), "meta"));
   if (!keys.demo && !entry.stale) {
     const form = node("form", undefined, "choices add");
-    const labelBox = node("label", t("Name (optional)", "Naam (optioneel)")), label = node("input");
+    const labelBox = node("label", t("Name (optional)")), label = node("input");
     label.maxLength = 60;
     label.autocomplete = "off";
-    label.placeholder = t("e.g. Work", "bijv. Werk");
+    label.placeholder = t("e.g. Work");
     labelBox.append(label);
-    const valueBox = node("label", t("Key", "Sleutel")), value = node("input");
+    const valueBox = node("label", t("Key")), value = node("input");
     value.autocomplete = "off";
     value.spellcheck = false;
     value.maxLength = 4096;
     value.required = true;
     valueBox.append(value);
-    const save = node("button", t("Add", "Toevoegen"));
+    const save = node("button", t("Add"));
     form.append(labelBox, valueBox, save);
     form.onsubmit = (e) => {
       e.preventDefault();
       const body = { action: "add", name, label: label.value.trim(), value: value.value.trim() };
       if (!body.value) return;
-      load({ keys: body }, t("Key added and active.", "Sleutel toegevoegd en actief."));
+      load({ keys: body }, t("Key added and active."));
     };
     set.append(form);
   }
@@ -408,22 +391,21 @@ function service(item) {
   for (const name of item.env) keyBlock(name, item, body);
   if (item.oauth && /^route[0-9]+$/.test(item.oauth)) {
     const links = node("div", undefined, "links");
-    const link = node("a", item.forget ? t("Sign in again", "Opnieuw inloggen") : t("Sign in (OAuth)", "Inloggen (OAuth)"), "connect");
+    const link = node("a", item.forget ? t("Sign in again") : t("Sign in (OAuth)"), "connect");
     link.href = "/connect/" + item.oauth;
     links.append(link);
     if (item.forget) {
-      const forget = node("button", t("Sign out here", "Hier uitloggen"), "quiet");
+      const forget = node("button", t("Sign out here"), "quiet");
       forget.type = "button";
       forget.onclick = () => {
-        if (confirm(t("Forget the token for all sessions? Access at the service is not revoked.",
-          "Token voor alle sessies vergeten? Toegang bij de dienst blijft bestaan.")))
-          load({ settings: { id: item.id, action: "forget" } }, t("Signed out.", "Uitgelogd."));
+        if (confirm(t("Forget the token for all sessions? Access at the service is not revoked.")))
+          load({ settings: { id: item.id, action: "forget" } }, t("Signed out."));
       };
       links.append(forget);
     }
     body.append(links);
   } else if (item.setup === "provider" && item.status === "client") {
-    const off = node("button", t("Sign in (OAuth)", "Inloggen (OAuth)"));
+    const off = node("button", t("Sign in (OAuth)"));
     off.disabled = true;
     off.title = explanation(item);
     body.append(off);
@@ -433,24 +415,22 @@ function service(item) {
 }
 
 function render() {
-  document.documentElement.lang = dutch ? "nl" : "en";
-  $("title").textContent = t("Services", "Diensten");
+  document.documentElement.lang = i18n.lang;
+  $("title").textContent = t("Services");
   document.title = $("title").textContent + " · RelaySynergy";
-  $("switch").lang = dutch ? "en" : "nl";
-  $("switch").textContent = t("Nederlands", "English");
-  $("subtitle").textContent = t("Each service with its keys, sign-in and model. Keys are stored encrypted on this server.",
-    "Elke dienst met zijn sleutels, inlog en model. Sleutels staan versleuteld op deze server.");
-  $("refresh").textContent = t("Refresh", "Verversen");
-  $("footer").textContent = t("New services and MCP tools are added on the server. Changes apply from the next request.",
-    "Nieuwe diensten en MCP-tools voeg je op de server toe. Wijzigingen gelden vanaf het volgende verzoek.");
+  $("switch").lang = i18n.dutch ? "en" : "nl";
+  $("switch").textContent = t("Nederlands");
+  $("subtitle").textContent = t("Each service with its keys, sign-in and model. Keys are stored encrypted on this server.");
+  $("refresh").textContent = t("Refresh");
+  $("footer").textContent = t("New services and MCP tools are added on the server. Changes apply from the next request.");
   $("actions").hidden = !data;
   $("services").replaceChildren();
   $("demo").hidden = !data?.demo;
-  $("demo").textContent = t("Demo · Read-only. External services are disabled.", "Demo · Alleen lezen. Externe diensten zijn uitgeschakeld.");
+  $("demo").textContent = t("Demo · Read-only. External services are disabled.");
   if (!data) return;
   const titles = {
-    agents: t("AI providers", "AI-aanbieders"),
-    speech: t("Voices", "Stemmen"),
+    agents: t("AI providers"),
+    speech: t("Voices"),
   };
   for (const [id, title] of Object.entries(titles)) {
     const section = node("section"), list = node("div", undefined, "list");
@@ -462,11 +442,10 @@ function render() {
   const stale = keys?.names.filter((e) => e.stale && e.items.length) || [];
   if (stale.length) {
     const section = node("section"), list = node("div", undefined, "list");
-    section.append(node("h2", t("Keys no longer used", "Sleutels die niet meer gebruikt worden")), list);
-    const item = { label: t("Old keys", "Oude sleutels"), setup: "stale", status: "configured", env: stale.map((e) => e.name), models: [], slots: [] };
+    section.append(node("h2", t("Keys no longer used")), list);
+    const item = { label: t("Old keys"), setup: "stale", status: "configured", env: stale.map((e) => e.name), models: [], slots: [] };
     const el = service(item);
-    el.querySelector(".body > p").textContent = t("No service uses these keys any more. You can remove them.",
-      "Geen dienst gebruikt deze sleutels nog. Je kunt ze verwijderen.");
+    el.querySelector(".body > p").textContent = t("No service uses these keys any more. You can remove them.");
     list.append(el);
     $("services").append(section);
   }
@@ -485,7 +464,7 @@ async function post(path, body = {}) {
 
 function accountSection() {
   const section = node("section"), list = node("div", undefined, "list");
-  section.append(node("h2", t("Account", "Account")), list);
+  section.append(node("h2", t("Account")), list);
   const el = node("details", undefined, "service"), id = "account";
   el.open = opened === id;
   el.ontoggle = () => {
@@ -495,32 +474,30 @@ function accountSection() {
   };
   const head = node("summary"), icon = node("span", "✓", "icon");
   icon.setAttribute("role", "img");
-  icon.setAttribute("aria-label", t("Signed in", "Ingelogd"));
+  icon.setAttribute("aria-label", t("Signed in"));
   const line = node("span", undefined, "line");
-  line.append(node("strong", t("Account security", "Accountbeveiliging")), node("span", t("Passkeys and sign-out", "Passkeys en uitloggen"), "meta"));
+  line.append(node("strong", t("Account security")), node("span", t("Passkeys and sign-out"), "meta"));
   head.append(icon, line);
   const body = node("div", undefined, "body");
-  body.append(node("p", t("Add a passkey within five minutes of signing in. Your authenticator still works. Other sessions will end.",
-    "Voeg binnen vijf minuten na het inloggen een passkey toe. Je authenticator blijft werken. Andere sessies worden afgesloten.")));
+  body.append(node("p", t("Add a passkey within five minutes of signing in. Your authenticator still works. Other sessions will end.")));
   const result = node("p", undefined, "meta");
   result.setAttribute("role", "status");
   const links = node("div", undefined, "links");
-  const add = node("button", t("Add a passkey", "Passkey toevoegen"));
+  const add = node("button", t("Add a passkey"));
   add.type = "button";
   add.onclick = async () => {
     add.disabled = true;
     result.textContent = "";
     try {
       await passkey(post, true);
-      result.textContent = t("Passkey added.", "Passkey toegevoegd.");
+      result.textContent = t("Passkey added.");
     } catch (err) {
-      result.textContent = err.message === "Sign out and sign in again to add a passkey."
-        ? t(err.message, "Log uit en opnieuw in om een passkey toe te voegen.") : err.message;
+      result.textContent = t(err.message);
     } finally {
       add.disabled = false;
     }
   };
-  const out = node("button", t("Sign out", "Uitloggen"), "quiet");
+  const out = node("button", t("Sign out"), "quiet");
   out.type = "button";
   out.onclick = async () => {
     await post("logout").catch(() => {});
@@ -547,7 +524,7 @@ async function load(change, done) {
   busy = true;
   $("actions").inert = $("services").inert = $("switch").disabled = true;
   $("notice").dataset.error = "false";
-  $("notice").textContent = t("Loading…", "Laden…");
+  $("notice").textContent = t("Loading…");
   try {
     if (change?.keys) {
       const result = await send("/api/keys", change.keys);
@@ -559,7 +536,7 @@ async function load(change, done) {
     if (!languageLoaded) {
       const saved = await fetch("/info", { cache: "no-store" })
         .then((r) => r.json()).then((info) => info?.studio?.ui).catch(() => null);
-      if (saved) dutch = saved === "nl";
+      if (saved) i18n.lang = saved;
       languageLoaded = true;
     }
     const [settings, keyResponse] = await Promise.all([
@@ -570,25 +547,25 @@ async function load(change, done) {
     data = await settings.json();
     keys = keyResponse.ok ? await keyResponse.json() : null;
     render();
-    $("notice").textContent = done || (keys ? "" : t("Keys could not be read right now.", "Sleutels konden nu niet gelezen worden."));
+    $("notice").textContent = done || (keys ? "" : t("Keys could not be read right now."));
   } catch (e) {
     $("notice").dataset.error = "true";
     if (e.status === 401) {
       data = null;
       render();
       $("notice").dataset.error = "false";
-      $("notice").replaceChildren(node("a", t("Sign in to manage services", "Log in om diensten te beheren")));
+      $("notice").replaceChildren(node("a", t("Sign in to manage services")));
       $("notice").firstChild.href = "/";
     } else if (e.status === 502) {
-      $("notice").textContent = t("The provider did not return a model list. Check the key and try again.", "De dienst gaf geen modellenlijst. Controleer de sleutel en probeer opnieuw.");
+      $("notice").textContent = t("The provider did not return a model list. Check the key and try again.");
     } else if (change?.keys?.action === "add" && e.status === 400) {
       $("notice").textContent = change.keys.name === "MUSE_MCP_SECRET"
-        ? t("Not saved. The muse-mcp secret has at least 32 characters, without spaces.", "Niet opgeslagen. Het muse-mcp-geheim heeft minstens 32 tekens, zonder spaties.")
-        : t("Not saved. Paste the key without spaces or line breaks.", "Niet opgeslagen. Plak de sleutel zonder spaties of regeleinden.");
+        ? t("Not saved. The muse-mcp secret has at least 32 characters, without spaces.")
+        : t("Not saved. Paste the key without spaces or line breaks.");
     } else if (e.status === 413) {
-      $("notice").textContent = t("Not saved. Too many keys stored; remove an old one first.", "Niet opgeslagen. Te veel sleutels; verwijder eerst een oude.");
+      $("notice").textContent = t("Not saved. Too many keys stored; remove an old one first.");
     } else {
-      $("notice").textContent = t("Not saved. Refresh and try again.", "Niet opgeslagen. Ververs en probeer opnieuw.");
+      $("notice").textContent = t("Not saved. Refresh and try again.");
       $("actions").hidden = false;
     }
   } finally {
@@ -598,15 +575,17 @@ async function load(change, done) {
 }
 $("refresh").onclick = () => load();
 $("switch").onclick = () => {
-  dutch = !dutch;
+  i18n.lang = i18n.dutch ? "en" : "nl";
   // Kept on the server, so every device opens in the same language.
   fetch("/studio", {
     method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
-    body: JSON.stringify({ ui: dutch ? "nl" : "en" }),
+    body: JSON.stringify({ ui: i18n.lang }),
   }).catch(() => {});
   render();
   if (!data) load();
 };
 window.addEventListener("pageshow", (e) => { if (e.persisted) load(); });
-render();
-load();
+i18n.ready.then(() => {
+  render();
+  load();
+});

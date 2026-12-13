@@ -29,6 +29,7 @@ import auth
 import bridge as b
 import providers as pr
 import relay_keys
+import relay_prefs
 from relay_settings import settings_router
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -147,6 +148,10 @@ app.include_router(auth.router)
 key_store = relay_keys.KeyStore(
     lambda: app.state.auth.db.parent / "keys.json", lambda: app.state.auth.subcipher(b"relaysynergy-keys")
 )
+try:
+    relay_prefs.prefs.load(app.state.auth.db.parent / "preferences.json")
+except (OSError, ValueError) as exc:
+    logging.getLogger("uvicorn.error").warning("Preferences not loaded: %s", type(exc).__name__)
 key_store.server = {n: b.env(n) for n in relay_keys.names() if b.env(n)}
 try:
     key_store.apply()
@@ -331,6 +336,42 @@ async def complete(req: Request, key: str):
     return RedirectResponse("/")
 
 
+MODES = ("chain", "native", "live", "direct")
+
+
+@app.post("/studio")
+async def studio(req: Request):
+    """Remember the studio choices on the server, so every device gets them."""
+    if req.app.state.auth.phase(req) != "active":
+        raise HTTPException(401)
+    try:
+        data = await req.json()
+    except ValueError:
+        raise HTTPException(400)
+    if not isinstance(data, dict) or set(data) - set(relay_prefs.STUDIO):
+        raise HTTPException(400)
+    ins, outs = speech()
+    allowed = {
+        "agent": agents(),
+        "mode": MODES,
+        "stt": ins,
+        "tts": list(outs),
+        "lang": b.languages,
+        "ui": ("nl", "en"),
+    }
+    for field, value in data.items():
+        if not isinstance(value, str) or len(value) > 200:
+            raise HTTPException(400)
+        # A device voice name differs per device; it is applied only where it exists.
+        if field != "voice" and value not in allowed[field]:
+            raise HTTPException(400)
+    try:
+        relay_prefs.prefs.set_studio(data)
+    except OSError:
+        raise HTTPException(503, "Unable to write private settings")
+    return {}
+
+
 @app.post("/clear")
 async def clear(req: Request):
     if req.app.state.auth.phase(req) != "active":
@@ -359,6 +400,7 @@ async def info(req: Request):
         local=bool(importlib.util.find_spec("faster_whisper")),
         voices=b.voices,
         languages=b.languages,
+        studio=relay_prefs.prefs.studio(),
     )
 
 

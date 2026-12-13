@@ -16,7 +16,9 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 import bridge as b
+import muse_mcp
 import providers as pr
+import relay_prefs as rp
 
 
 def _options(route):
@@ -89,6 +91,52 @@ def _oauth_status(token):
     return "token"  # not a claim that the provider will accept the token
 
 
+def _choice(value, available=True, reason=None, hint=None):
+    return {"value": value, "available": available, "reason": reason, "hint": hint}
+
+
+def _option(service, field, choices):
+    return {"service": service, "field": field, "value": rp.prefs.get(service, field), "choices": choices}
+
+
+def _via(current, reasons):
+    """How an AI provider is reached: api, oauth or mcp (plus sdk for Muse).
+
+    'reasons' maps a method to why it is not possible; others are offered.
+    """
+    return {
+        "value": current,
+        "choices": [
+            _choice(m, m not in reasons, reasons.get(m))
+            for m in ("api", "oauth", "mcp")
+        ],
+    }
+
+
+def _route_via(name, r, oauth):
+    if r["kind"] not in ("chat", "anthropic", "mcp"):
+        return None
+    current = "oauth" if oauth else "mcp" if r["kind"] == "mcp" else "api"
+    if name in pr.BUILTIN:
+        return _via(current, {"oauth": NO_OAUTH, "mcp": NO_MCP})
+    # Operator routes have one fixed way in; another needs a new route on the server.
+    return _via(current, {m: "provider-fixed" for m in ("api", "oauth", "mcp") if m != current})
+
+
+def _pref_ready(service, field, value):
+    """Refuse choices the page shows greyed out."""
+    if service == "muse" and field == "via":
+        return muse_mcp.configured() if value == "mcp" else bool(shutil.which("musegadget"))
+    if service == "whisper" and field == "model" and value in rp.WHISPER_SIZES:
+        return rp.whisper_installed(value) or os.getenv("WHISPER_LOCAL_ONLY", "1") == "0"
+    return True
+
+
+NO_OAUTH = "provider-no-oauth"  # catalogue keys the page turns into plain words
+NO_MCP = "provider-no-mcp"
+NO_API = "provider-no-api"
+
+
 def _inventory(oidc, incoming):
     def installed(module):
         return importlib.util.find_spec(module) is not None
@@ -103,18 +151,38 @@ def _inventory(oidc, incoming):
 
     def add(kind, label, setup, status, **other):
         other.setdefault("env", [])
+        other.setdefault("options", [])
         items.append(dict(kind=kind, label=label, setup=setup, status=status, **other))
 
-    if os.getenv("MUSE_MCP_URL"):
-        muse = "configured" if (os.getenv("MUSE_MCP_SECRET") or os.getenv("MUSE_MCP_SECRET_FILE")) else "key"
-        add("chat", "Muse", "musemcp", muse, env=["MUSE_MCP_SECRET"])
+    via = rp.prefs.get("muse", "via")
+    mcp_ready = muse_mcp.configured()
+    sdk_ready = bool(shutil.which("musegadget"))
+    muse_via = {
+        "value": via,
+        "choices": [
+            _choice("mcp", mcp_ready, None if mcp_ready else "muse-mcp-missing"),
+            _choice("sdk", sdk_ready, None if sdk_ready else "muse-sdk-missing"),
+            _choice("api", False, NO_API),
+            _choice("oauth", False, NO_OAUTH),
+        ],
+    }
+    if via == "mcp":
+        secret = os.getenv("MUSE_MCP_SECRET") or os.getenv("MUSE_MCP_SECRET_FILE")
+        muse = ("configured" if secret else "key") if mcp_ready else "missing"
+        options = [_option("muse", "chat", [_choice(c) for c in rp.muse_chats()])]
     else:
-        add(
-            "chat",
-            "Muse",
-            "muse",
-            "unverified" if shutil.which("musegadget") else "missing",
-        )
+        muse = "unverified" if sdk_ready else "missing"
+        options = []
+    add(
+        "chat",
+        "Muse",
+        "musemcp" if via == "mcp" else "muse",
+        muse,
+        id="pref:muse",
+        via=muse_via,
+        options=options,
+        env=["MUSE_MCP_SECRET"] if via == "mcp" else [],
+    )
     add(
         "chat",
         "Muse Live",
@@ -127,12 +195,33 @@ def _inventory(oidc, incoming):
         ("Hermes", "hermes", "HERMES_KEY"),
     ):
         if label not in pr.routes:
-            add("chat", label, setup, "missing", env=[name])
+            add(
+                "chat", label, setup, "missing", env=[name],
+                via=_via("api", {"oauth": NO_OAUTH, "mcp": NO_MCP}),
+            )
+    sizes = []
+    for size, (download, speed) in rp.WHISPER_SIZES.items():
+        ready = rp.whisper_installed(size)
+        state = rp.prefs.downloads.get(size)
+        sizes.append(
+            _choice(
+                size,
+                ready,
+                None if ready else ("downloading" if state == "running" else "download-failed" if state else "not-downloaded"),
+                {"size": download, "speed": speed},
+            )
+        )
+    custom = rp.whisper_default()
+    if custom not in rp.WHISPER_SIZES:
+        sizes.append(_choice(custom, True, None, {"size": "server", "speed": "server"}))
     add(
         "stt",
         "Whisper",
         "whisper",
         "installed" if installed("faster_whisper") else "missing",
+        id="pref:whisper",
+        options=[_option("whisper", "model", sizes)],
+        download=installed("faster_whisper") and not b.demo,
     )
     add("tts", "Device", "device", "device")
     piper = bool(
@@ -147,9 +236,20 @@ def _inventory(oidc, incoming):
         "piper",
         "configured" if piper else "missing",
         count=len(pr.piper),
+        id="pref:piper",
+        options=[_option("piper", "speed", [_choice(v) for v in rp.PIPER_SPEED])] if piper else [],
     )
     add(
-        "audio", "OpenAI", "audio", "configured" if b.key else "missing", env=["OPENAI_API_KEY"]
+        "audio",
+        "OpenAI",
+        "audio",
+        "configured" if b.key else "missing",
+        env=["OPENAI_API_KEY"],
+        id="pref:openai",
+        options=[
+            _option("openai", "stt_model", [_choice(v) for v in rp.OPENAI_STT]),
+            _option("openai", "realtime_model", [_choice(v) for v in rp.OPENAI_REALTIME]),
+        ],
     )
     add("inbound", "MCP · HTTP", "inbound", "configured" if incoming else "missing")
     add("identity", "ChatGPT", "oidc", "configured" if oidc else "missing")
@@ -232,6 +332,8 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
                         }
                         for i, k in enumerate(options.get("key", []))
                     ],
+                    "via": _route_via(name, r, oauth),
+                    "options": [],
                     "oauth": links.get(name) if oauth and not b.demo else None,
                     "forget": bool(oauth and name in pr.tokens and not b.demo),
                 }
@@ -257,6 +359,8 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
             body = json.loads(buf)
         except (ValueError, RecursionError):
             raise HTTPException(400)
+        if isinstance(body, dict) and str(body.get("id", "")).startswith("pref:"):
+            return apply_pref(req, body)
         if (
             not isinstance(body, dict)
             or not isinstance(body.get("id"), str)
@@ -272,6 +376,44 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
         # One process, one event loop. Keep the critical section free of awaits.
         async with pr.locks[name]:
             return apply_changes(req, ident, name, options, body)
+
+    def apply_pref(req, body):
+        service = body["id"][5:]
+        audio_lock = getattr(req.app.state, "audio_lock", None)
+        if body.get("action") == "download":
+            if set(body) != {"id", "action", "value"} or service != "whisper":
+                raise HTTPException(400)
+            try:
+                rp.download_whisper(body["value"])
+            except ValueError:
+                raise HTTPException(400)
+            except RuntimeError:
+                raise HTTPException(409, "A download is already running")
+            action, target = "download", body["value"]
+        else:
+            if set(body) != {"id", "field", "value"} or not all(
+                isinstance(body[k], str) for k in ("field", "value")
+            ):
+                raise HTTPException(400)
+            if (audio_lock and audio_lock.locked()) or (service == "muse" and b.lock.locked()):
+                raise HTTPException(409)
+            if not _pref_ready(service, body["field"], body["value"]):
+                raise HTTPException(409, "Not available on this server")
+            try:
+                rp.prefs.set(service, body["field"], body["value"])
+            except (KeyError, ValueError):
+                raise HTTPException(400)
+            except OSError:
+                raise HTTPException(503, "Unable to write private settings")
+            if service == "muse":
+                for key in list(pr.history):
+                    if key[1] == "Muse":
+                        pr.history.pop(key, None)
+            action, target = "prefer", service + "." + body["field"]
+        logging.getLogger("uvicorn.error").info(
+            "ts=%d actor=owner action=%s target=%s outcome=ok", time.time(), action, target
+        )
+        return {"ok": True}
 
     def apply_changes(req, ident, name, options, body):
         if body == {"action": "forget"} and "oauth" in pr.routes[name]:

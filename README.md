@@ -7,8 +7,8 @@ A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a spee
 | Mode | Speech input | AI | Speech output |
 | --- | --- | --- | --- |
 | Chained | Local faster-whisper, OpenAI or compatible transcription endpoint | Muse main chat, Claude, Hermes Agent, GPT, a compatible local model or a remote MCP tool | Piper, local device voice, OpenAI, ElevenLabs or compatible PCM service |
-| Live with OpenAI | OpenAI Realtime | The OpenAI Realtime model itself (the agent choice is not used) | Realtime voice |
-| Live via OpenAI to agent | OpenAI Realtime | Selected agent via a function call | Realtime voice |
+| OpenAI Live | OpenAI Realtime | The OpenAI Realtime model itself (the agent choice is not used) | Realtime voice |
+| OpenAI Chained | OpenAI Realtime | Selected agent via a function call | Realtime voice |
 | Muse Live | Paired Muse Gadget SDK | Muse primary thread | Muse audio |
 
 Chained mode sends a turn after about 720 ms of silence, with a 44-second cap. It waits for the full text response. **Skip audio** stops playback. Chained mode pauses listening during processing and playback. Both live modes use server speech detection and supports playback interruption, but a relay model may rephrase or omit words. Wait for the agent to respond before starting another request. Ending a call cannot recall an already submitted action.

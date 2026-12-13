@@ -146,7 +146,7 @@ def snapshot(dest, restore=False):
     # Copy the database, SQLite sidecars, settings and stored keys as a set, while all writers are stopped.
     dest.mkdir()
     for name in ("auth.db", "auth.db-wal", "auth.db-shm", "auth.db-journal", "settings.json",
-                 "keys.json"):
+                 "keys.json", "preferences.json"):
         file = db.with_name(name)
         require(not file.is_symlink(), "Refusing a linked private state file.")
         if file.exists():

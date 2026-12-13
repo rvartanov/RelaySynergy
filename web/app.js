@@ -16,8 +16,6 @@ const words = {
   "AI provider": "AI-aanbieder",
   Conversation: "Gespreksmodus",
   Chained: "In stappen",
-  "Live with OpenAI": "Live met OpenAI",
-  "Live via OpenAI to agent": "Live via OpenAI naar agent",
   "Live conversation with OpenAI Realtime; the AI provider choice is not used. API charges apply.": "Live gesprek met OpenAI Realtime; de gekozen AI-aanbieder wordt niet gebruikt. Er gelden API-kosten.",
   "Speech to text": "Spraak naar tekst",
   "Text to speech": "Tekst naar spraak",
@@ -39,6 +37,7 @@ const words = {
   Connecting: "Verbinden",
   "Waiting for reply": "Wachten op antwoord",
   "Network too slow": "Netwerk te traag",
+  "Choices not saved": "Keuzes niet opgeslagen",
   "Use HTTPS or localhost for microphone access.": "Gebruik HTTPS of localhost voor de microfoon.",
   "Select Muse, pair the SDK and set MUSE_VM_ID.": "Kies Muse, koppel de SDK en stel MUSE_VM_ID in.",
   "OpenAI Realtime needs an API key and demo disabled.": "OpenAI Realtime vereist een API-sleutel en werkt niet in de demo.",
@@ -183,9 +182,26 @@ async function init() {
   };
   mode.onchange = lang.onchange = stt.onchange = tts.onchange = preferences;
   synth?.addEventListener("voiceschanged", () => {
-    if (!current) preferences();
+    if (!current) {
+      preferences();
+      pickSaved(voice, "voice");
+    }
   });
+  // Choices live on the server, so phone and desktop start the same way.
+  for (const [el, k] of [[agent, "agent"], [mode, "mode"], [stt, "stt"], [tts, "tts"], [lang, "lang"]])
+    pickSaved(el, k);
   preferences();
+  pickSaved(voice, "voice");
+  for (const el of [agent, mode, stt, tts, lang, voice]) el.addEventListener("change", remember);
+}
+function pickSaved(el, k) {
+  const v = info.studio?.[k];
+  if (v !== undefined && [...el.options].some((o) => o.value === v)) el.value = v;
+}
+function remember() {
+  const choices = { agent: agent.value, mode: mode.value, stt: stt.value, tts: tts.value, lang: lang.value, voice: voice.value };
+  info.studio = { ...info.studio, ...choices };
+  post("studio", choices).catch(() => state("Choices not saved"));
 }
 function flush(s) {
   for (const src of s.sources) src.stop();

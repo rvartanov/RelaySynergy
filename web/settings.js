@@ -2,14 +2,11 @@
 
 const $ = (id) => document.getElementById(id);
 let dutch = navigator.language.toLowerCase().startsWith("nl");
-try {
-  const preferred = localStorage.getItem("relay.settings.language");
-  if (preferred) dutch = preferred === "nl";
-} catch { /* private browsing */ }
+let languageLoaded = false;
 const t = (en, nl) => dutch ? nl : en;
 const group = {
-  chat: "agents", anthropic: "agents", audio: "speech", stt: "speech",
-  tts: "speech", eleven: "speech", inbound: "tools", mcp: "tools", identity: "tools",
+  chat: "agents", anthropic: "agents", mcp: "agents", audio: "speech", stt: "speech",
+  tts: "speech", eleven: "speech", inbound: "access", identity: "access",
 };
 const TODO = ["missing", "key", "client", "authorize", "renew", "unverified"];
 let data, keys, busy = false, opened = null;
@@ -57,11 +54,12 @@ function explanation(item) {
       "Voeg hieronder een Anthropic API-sleutel toe. Staat los van Claude.ai-chats."),
     hermes: t("Hermes also needs HERMES_URL on the server. Add a key below if it asks for one.",
       "Hermes heeft ook HERMES_URL op de server nodig. Voeg hieronder een sleutel toe als die erom vraagt."),
-    audio: t("Transcription, voices and Realtime use the OpenAI API key. Separate API billing applies.",
-      "Transcriptie, stemmen en Realtime gebruiken de OpenAI API-sleutel. Hiervoor betaal je apart."),
-    whisper: t("Local recognition with faster-whisper. WHISPER_MODEL may download on first use.",
-      "Lokale herkenning met faster-whisper. Eerste gebruik kan WHISPER_MODEL downloaden."),
-    piper: t("Local speech with Piper. Voices installed: ", "Lokale spraak met Piper. Geïnstalleerde stemmen: ") + item.count,
+    audio: t("Transcription, voices and live conversations use the OpenAI API key. Pick the models below. Separate API billing applies.",
+      "Transcriptie, stemmen en live gesprekken gebruiken de OpenAI API-sleutel. Kies hieronder de modellen. Hiervoor betaal je apart."),
+    whisper: t("Local recognition on this server. A larger model is more accurate but slower.",
+      "Lokale herkenning op deze server. Een groter model is nauwkeuriger maar trager."),
+    piper: t("Local speech with Piper. Voices installed: ", "Lokale spraak met Piper. Geïnstalleerde stemmen: ") + item.count + ". " +
+      t("Pick the voice in the studio.", "De stem kies je in de studio."),
     device: t("Playback uses a local voice for the selected language. Without a match, text only.",
       "Afspelen gebruikt een lokale stem in de gekozen taal. Zonder passende stem krijg je alleen tekst."),
     inbound: t("For trusted clients at /mcp/. Set MCP_TOKEN_SHA256 on the server. Not an OAuth gateway.",
@@ -103,6 +101,8 @@ function activeLabel(name) {
 function summaryLine(item) {
   const parts = [];
   if (item.model) parts.push(item.model);
+  if (item.via && item.id === "pref:muse") parts.push(viaNames()[item.via.value]);
+  for (const o of item.options || []) parts.push(valueNames()[o.value] || o.value);
   for (const name of item.env) {
     const label = activeLabel(name);
     if (label) parts.push(label);
@@ -151,6 +151,94 @@ function choices(item, box) {
   };
   form.append(save);
   box.append(form);
+}
+
+function reasonText(code) {
+  return {
+    "provider-no-oauth": t("This service offers no OAuth sign-in for API use.", "Deze dienst biedt geen OAuth-inlog voor API-gebruik."),
+    "provider-no-mcp": t("This service has no MCP connection for chat.", "Deze dienst heeft geen MCP-koppeling voor chat."),
+    "provider-no-api": t("Muse has no public API.", "Muse heeft geen openbare API."),
+    "provider-fixed": t("Set on the server; another way needs a new route there.", "Vastgelegd op de server; een andere manier vraagt daar een nieuwe route."),
+    "muse-mcp-missing": t("muse-mcp is not set up on the server.", "muse-mcp is niet ingesteld op de server."),
+    "muse-sdk-missing": t("Muse Gadget SDK is not installed on the server.", "Muse Gadget SDK is niet geïnstalleerd op de server."),
+    "not-downloaded": t("Not downloaded yet.", "Nog niet gedownload."),
+    "downloading": t("Downloading… refresh in a minute.", "Bezig met downloaden… ververs over een minuut."),
+    "download-failed": t("Download failed. Try again.", "Downloaden mislukt. Probeer opnieuw."),
+  }[code] || code;
+}
+
+const viaNames = () => ({
+  api: t("API key", "API-sleutel"), oauth: "OAuth", mcp: "MCP", sdk: t("Local SDK", "Lokale SDK"),
+});
+const fieldNames = () => ({
+  model: t("Model size", "Modelgrootte"), stt_model: t("Speech to text", "Spraak naar tekst"),
+  tts_model: t("Text to speech", "Tekst naar spraak"), realtime_model: t("Live (Realtime)", "Live (Realtime)"),
+  speed: t("Speaking pace", "Spreektempo"), chat: t("Chat", "Chat"),
+});
+const valueNames = () => ({
+  slow: t("Slow", "Langzaam"), normal: t("Normal", "Normaal"), fast: t("Fast", "Snel"),
+});
+const speedHints = () => ({
+  fastest: t("fastest", "snelst"), fast: t("fast", "snel"), balanced: t("balanced", "gemiddeld"),
+  slow: t("slow, more accurate", "traag, nauwkeuriger"), slowest: t("slowest, most accurate", "traagst, nauwkeurigst"),
+});
+
+function radios(item, legend, choices, current, onpick, extra) {
+  const set = node("fieldset", undefined, "keys");
+  set.append(node("legend", legend));
+  for (const c of choices) {
+    const row = node("div", undefined, "key"), pick = node("label", undefined, "pick");
+    const input = node("input");
+    input.type = "radio";
+    input.name = itemId(item) + "-" + legend;
+    input.value = c.value;
+    input.checked = c.value === current;
+    input.disabled = !c.available || data.demo || !onpick;
+    if (onpick) input.onchange = () => onpick(c.value);
+    const label = node("span", c.label);
+    if (c.value === current) label.append(node("span", t("Active", "Actief"), "tag"));
+    pick.append(input, label);
+    row.append(pick);
+    if (c.reason) row.append(node("span", reasonText(c.reason), "meta"));
+    if (extra) extra(c, row);
+    set.append(row);
+  }
+  return set;
+}
+
+function viaBlock(item, box) {
+  if (!item.via) return;
+  const names = viaNames();
+  const choices = item.via.choices.map((c) => ({ ...c, label: names[c.value] }));
+  const pick = item.id === "pref:muse"
+    ? (value) => load({ settings: { id: item.id, field: "via", value } },
+      t("Connection changed.", "Koppeling gewijzigd."))
+    : null;
+  box.append(radios(item, t("Connection", "Koppeling"), choices, item.via.value, pick));
+}
+
+function optionBlocks(item, box) {
+  const names = fieldNames(), values = valueNames(), hints = speedHints();
+  for (const o of item.options || []) {
+    const choices = o.choices.map((c) => ({
+      ...c,
+      label: c.hint?.size === "server" ? `${c.value} · ${t("set on the server", "ingesteld op de server")}`
+        : c.hint ? `${c.value} · ${c.hint.size} · ${hints[c.hint.speed] || c.hint.speed}` : values[c.value] || c.value,
+    }));
+    const extra = item.download && o.field === "model"
+      ? (c, row) => {
+        if (c.available || c.reason === "downloading" || data.demo) return;
+        const get = node("button", t("Download", "Downloaden"), "quiet");
+        get.type = "button";
+        get.setAttribute("aria-label", t("Download ", "Download ") + c.value);
+        get.onclick = () => load({ settings: { id: item.id, action: "download", value: c.value } },
+          t("Download started. Refresh in a minute.", "Downloaden gestart. Ververs over een minuut."));
+        row.append(get);
+      }
+      : null;
+    box.append(radios(item, names[o.field] || o.field, choices, o.value,
+      (value) => load({ settings: { id: item.id, field: o.field, value } }, t("Saved.", "Opgeslagen.")), extra));
+  }
 }
 
 function keyBlock(name, item, box) {
@@ -274,7 +362,9 @@ function service(item) {
   el.append(head);
   const body = node("div", undefined, "body");
   body.append(node("p", explanation(item)));
-  if (item.id && !data.demo) choices(item, body);
+  viaBlock(item, body);
+  optionBlocks(item, body);
+  if (item.id && !item.id.startsWith("pref:") && !data.demo) choices(item, body);
   else if (item.model) body.append(node("p", "Model · " + item.model, "meta"));
   for (const name of item.env) keyBlock(name, item, body);
   if (item.oauth && /^route[0-9]+$/.test(item.oauth)) {
@@ -320,9 +410,9 @@ function render() {
   $("demo").textContent = t("Demo · Read-only. External services are disabled.", "Demo · Alleen lezen. Externe diensten zijn uitgeschakeld.");
   if (!data) return;
   const titles = {
-    agents: t("AI agents", "AI-agents"),
-    speech: t("Speech & voices", "Spraak en stemmen"),
-    tools: t("MCP & sign-in", "MCP en inloggen"),
+    agents: t("AI providers", "AI-aanbieders"),
+    speech: t("Voices", "Stemmen"),
+    access: t("Access to RelaySynergy", "Toegang tot RelaySynergy"),
   };
   for (const [id, title] of Object.entries(titles)) {
     const section = node("section"), list = node("div", undefined, "list");
@@ -360,6 +450,11 @@ async function load(change, done) {
   try {
     if (change?.keys) await send("/api/keys", change.keys);
     if (change?.settings) await send("/api/settings", change.settings);
+    if (!languageLoaded) {
+      const saved = (await (await fetch("/info", { cache: "no-store" })).json())?.studio?.ui;
+      if (saved) dutch = saved === "nl";
+      languageLoaded = true;
+    }
     const [settings, keyResponse] = await Promise.all([
       fetch("/api/settings", { cache: "no-store" }),
       fetch("/api/keys", { cache: "no-store" }),
@@ -395,7 +490,11 @@ async function load(change, done) {
 $("refresh").onclick = () => load();
 $("switch").onclick = () => {
   dutch = !dutch;
-  try { localStorage.setItem("relay.settings.language", dutch ? "nl" : "en"); } catch { /* private browsing */ }
+  // Kept on the server, so every device opens in the same language.
+  fetch("/studio", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
+    body: JSON.stringify({ ui: dutch ? "nl" : "en" }),
+  }).catch(() => {});
   render();
   if (!data) load();
 };

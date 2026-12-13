@@ -252,6 +252,12 @@ async def chat(name, text, channel="web"):
 piper = json.loads(env("PIPER_VOICES") or "{}")
 
 
+def piper_speed():
+    from relay_prefs import PIPER_SPEED, prefs
+
+    return PIPER_SPEED[prefs.get("piper", "speed")]
+
+
 async def run_audio(args, data):
     p = await asyncio.create_subprocess_exec(
         *args, stdin=-1, stdout=-1, stderr=-3, env=child_env()
@@ -270,7 +276,10 @@ async def run_audio(args, data):
 async def speak(name, voice, text):
     if name == "Piper":
         wav = await run_audio(
-            [sys.executable, "-m", "piper", "--model", piper[voice], "--output_file", "-"],
+            [
+                sys.executable, "-m", "piper", "--model", piper[voice],
+                "--length_scale", piper_speed(), "--output_file", "-",
+            ],
             text.encode(),
         )
         return await run_audio(

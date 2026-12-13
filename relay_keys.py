@@ -8,6 +8,7 @@ read them back. The active value reaches this process's environment only.
 """
 
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -77,7 +78,8 @@ def _migrate(data):
     for name, item in data.items():
         if not isinstance(item, dict) or not isinstance(item.get("v"), str):
             continue
-        ident = secrets.token_hex(8)
+        # Stable across reads, so the listed id still matches on the next request.
+        ident = hashlib.sha256(b"relaysynergy-legacy:" + name.encode()).hexdigest()[:16]
         out["names"][name] = {
             "items": [{"id": ident, "label": "", "at": item.get("at"), "v": item["v"], "legacy": True}],
             "active": ident,
@@ -156,8 +158,9 @@ class KeyStore:
         """The chosen key id, SERVER, or None. Default: newest app key, else server."""
         items = self._items(entry)
         chosen = entry.get("active") if isinstance(entry, dict) else None
-        if chosen == SERVER and self.server.get(name):
-            return SERVER
+        if chosen == SERVER:
+            # An explicit choice that can no longer be honoured switches the name off.
+            return SERVER if self.server.get(name) else None
         if any(i["id"] == chosen for i in items):
             return chosen
         if items:
@@ -182,7 +185,13 @@ class KeyStore:
                 except (KeyError, ValueError, InvalidTag, TypeError):
                     value = None
                 items.append(
-                    {"id": item["id"], "label": item.get("label") or "", "at": item.get("at"), "value": value}
+                    {
+                        "id": item["id"],
+                        "label": item.get("label") or "",
+                        "at": item.get("at"),
+                        "value": value,
+                        "readable": value is not None,
+                    }
                 )
             out.append(
                 {
@@ -242,14 +251,18 @@ class KeyStore:
         pr.refresh_builtin()
 
     def _update(self, name, change):
+        cipher = self.cipher()  # before writing, so a failure leaves nothing half-done
         data = self._read()
-        entry = data["names"].setdefault(name, {"items": [], "active": None})
+        entry = data["names"].get(name)
+        if not isinstance(entry, dict):
+            entry = data["names"][name] = {"items": [], "active": None}
         entry["items"] = self._items(entry)
         change(entry)
         if not entry["items"] and entry.get("active") != SERVER:
             data["names"].pop(name)
         self._write(data)
-        self._load(self.cipher(), name, data["names"].get(name, {}))
+        if name in names():  # a name no service uses never reaches the environment
+            self._load(cipher, name, data["names"].get(name, {}))
         self._changed()
 
     def add(self, name, value, label=""):
@@ -330,7 +343,7 @@ def keys_router(*, origin, owner, store):
         if b.demo:
             for entry in items:
                 for item in entry["items"]:
-                    item["value"] = None
+                    item["value"] = None  # "readable" stays, so demo does not look broken
         return JSONResponse(
             {"demo": b.demo, "names": items},
             headers={"Cache-Control": "no-store", "Pragma": "no-cache"},

@@ -178,15 +178,16 @@ function keyBlock(name, item, box) {
     const row = node("div", undefined, "key"), pick = node("label", undefined, "pick");
     const name_ = node("span", keyName(k, i));
     if (entry.active === k.id && !entry.blocked) name_.append(node("span", t("Active", "Actief"), "tag"));
-    pick.append(radio(k.id, k.value === null), name_);
+    pick.append(radio(k.id, !k.readable), name_);
     const value = node("code", undefined, "value");
-    if (k.value === null) value.textContent = t("Unreadable, add it again", "Onleesbaar, voeg opnieuw toe");
+    if (!k.readable) value.textContent = t("Unreadable, add it again", "Onleesbaar, voeg opnieuw toe");
+    else if (k.value === null) value.textContent = "•".repeat(8);
     else value.textContent = shown.has(k.id) ? k.value : "•".repeat(8) + k.value.slice(-4);
     row.append(pick, value);
     if (k.at) row.append(node("span", t("Added ", "Toegevoegd ") + when(k.at), "meta"));
     if (!keys.demo) {
       const tools = node("span", undefined, "row-actions");
-      if (k.value !== null) {
+      if (k.readable && k.value !== null) {
         const show = node("button", shown.has(k.id) ? t("Hide", "Verberg") : t("Show", "Toon"), "quiet");
         show.type = "button";
         show.setAttribute("aria-label", (shown.has(k.id) ? t("Hide ", "Verberg ") : t("Show ", "Toon ")) + keyName(k, i));

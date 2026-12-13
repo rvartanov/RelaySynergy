@@ -458,6 +458,7 @@ function render() {
     for (const item of data.services) if (group[item.kind] === id) list.append(service(item));
     $("services").append(section);
   }
+  $("services").append(accountSection());
   const stale = keys?.names.filter((e) => e.stale && e.items.length) || [];
   if (stale.length) {
     const section = node("section"), list = node("div", undefined, "list");
@@ -469,6 +470,67 @@ function render() {
     list.append(el);
     $("services").append(section);
   }
+}
+
+// The account section reuses the sign-in helpers from auth.js (passkey).
+async function post(path, body = {}) {
+  const response = await fetch("/" + path, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw Error(result.detail || "Request failed");
+  return result;
+}
+
+function accountSection() {
+  const section = node("section"), list = node("div", undefined, "list");
+  section.append(node("h2", t("Account", "Account")), list);
+  const el = node("details", undefined, "service"), id = "account";
+  el.open = opened === id;
+  el.ontoggle = () => {
+    if (!el.open) { if (opened === id) opened = null; return; }
+    opened = id;
+    for (const other of document.querySelectorAll("details.service[open]")) if (other !== el) other.open = false;
+  };
+  const head = node("summary"), icon = node("span", "✓", "icon");
+  icon.setAttribute("role", "img");
+  icon.setAttribute("aria-label", t("Signed in", "Ingelogd"));
+  const line = node("span", undefined, "line");
+  line.append(node("strong", t("Account security", "Accountbeveiliging")), node("span", t("Passkeys and sign-out", "Passkeys en uitloggen"), "meta"));
+  head.append(icon, line);
+  const body = node("div", undefined, "body");
+  body.append(node("p", t("Add a passkey within five minutes of signing in. Your authenticator still works. Other sessions will end.",
+    "Voeg binnen vijf minuten na het inloggen een passkey toe. Je authenticator blijft werken. Andere sessies worden afgesloten.")));
+  const result = node("p", undefined, "meta");
+  result.setAttribute("role", "status");
+  const links = node("div", undefined, "links");
+  const add = node("button", t("Add a passkey", "Passkey toevoegen"));
+  add.type = "button";
+  add.onclick = async () => {
+    add.disabled = true;
+    result.textContent = "";
+    try {
+      await passkey(post, true);
+      result.textContent = t("Passkey added.", "Passkey toegevoegd.");
+    } catch (err) {
+      result.textContent = err.message === "Sign out and sign in again to add a passkey."
+        ? t(err.message, "Log uit en opnieuw in om een passkey toe te voegen.") : err.message;
+    } finally {
+      add.disabled = false;
+    }
+  };
+  const out = node("button", t("Sign out", "Uitloggen"), "quiet");
+  out.type = "button";
+  out.onclick = async () => {
+    await post("logout").catch(() => {});
+    location.href = "/";
+  };
+  links.append(add, out);
+  body.append(links, result);
+  el.append(head, body);
+  list.append(el);
+  return section;
 }
 
 async function send(url, body) {

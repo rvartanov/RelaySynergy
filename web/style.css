@@ -202,13 +202,6 @@ header {
 #error {
   color: #ffafa2;
 }
-#security {
-  margin: 22px 0;
-  color: #aec1d6;
-}
-#security summary {
-  cursor: pointer;
-}
 button.secondary {
   color: var(--teal);
   background: transparent;

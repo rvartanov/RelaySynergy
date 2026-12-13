@@ -14,9 +14,6 @@ function translateAuth() {
     "verify-key": "Gebruik een passkey",
     cancel: "Terug naar inloggen",
     settings: "Instellingen",
-    "security-label": "Accountbeveiliging",
-    "enroll-hint": "Voeg binnen vijf minuten na het inloggen een passkey toe. Je authenticator blijft werken. Andere sessies worden afgesloten.",
-    enroll: "Passkey toevoegen",
     exit: "Uitloggen",
   };
   for (const [id, label] of Object.entries(labels))
@@ -92,10 +89,7 @@ function showLogin(info, post) {
   });
 }
 
-function showAccount(post) {
+function showAccount() {
+  // Account security lives in Settings.
   translateAuth();
-  bindAuth("enroll", async () => {
-    await passkey(post, true);
-    $("enroll-result").textContent = useDutch ? "Passkey toegevoegd." : "Passkey added.";
-  }, "enroll-result");
 }

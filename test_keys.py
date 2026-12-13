@@ -260,9 +260,13 @@ class KeyTests(unittest.TestCase):
 
     def test_builtin_route_follows_key(self):
         self.assertNotIn("GPT", providers.routes)
-        ident = self.add("OPENAI_API_KEY")
-        self.assertEqual(providers.routes["GPT"]["key"], "OPENAI_API_KEY")
-        self.post({"action": "remove", "name": "OPENAI_API_KEY", "id": ident})
+        ident = self.add("OPENAI_CHAT_KEY")
+        self.assertEqual(providers.routes["GPT"]["key"], "OPENAI_CHAT_KEY")
+        self.post({"action": "remove", "name": "OPENAI_CHAT_KEY", "id": ident})
+        self.assertNotIn("GPT", providers.routes)
+
+    def test_voice_key_never_makes_gpt_an_agent(self):
+        self.add("OPENAI_API_KEY")
         self.assertNotIn("GPT", providers.routes)
 
     def test_helpers_get_no_keys(self):

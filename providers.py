@@ -46,12 +46,13 @@ def refresh_builtin():
     operator's provider file always win and are never touched here.
     """
     wanted = {}
-    if env("OPENAI_API_KEY"):
+    # GPT as an agent has its own key: the voice key (OPENAI_API_KEY) never runs agent tasks.
+    if env("OPENAI_CHAT_KEY"):
         wanted["GPT"] = dict(
             kind="chat",
             url="https://api.openai.com/v1/chat/completions",
             model=env("OPENAI_CHAT_MODEL", "gpt-4.1-mini"),
-            key="OPENAI_API_KEY",
+            key="OPENAI_CHAT_KEY",
         )
     if env("ANTHROPIC_API_KEY"):
         wanted["Claude"] = dict(

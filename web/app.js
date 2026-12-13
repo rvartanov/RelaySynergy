@@ -16,7 +16,7 @@ const words = {
   "AI provider": "AI-aanbieder",
   Conversation: "Gespreksmodus",
   Chained: "In stappen",
-  "Live conversation with OpenAI Realtime; the AI provider choice is not used. API charges apply.": "Live gesprek met OpenAI Realtime; de gekozen AI-aanbieder wordt niet gebruikt. Er gelden API-kosten.",
+  "Live: OpenAI turns your speech into text for the chosen agent and reads its answer aloud. API charges apply.": "Live: OpenAI geeft je spraak door aan de gekozen agent en leest het antwoord voor. Er gelden API-kosten.",
   "Speech to text": "Spraak naar tekst",
   "Text to speech": "Tekst naar spraak",
   Language: "Taal",
@@ -43,7 +43,6 @@ const words = {
   "OpenAI Realtime needs an API key and demo disabled.": "OpenAI Realtime vereist een API-sleutel en werkt niet in de demo.",
   "Install faster-whisper on the server.": "Installeer faster-whisper op de server.",
   "Direct Muse audio. May replace an active call.": "Rechtstreeks met Muse. Dit kan een actief gesprek vervangen.",
-  "OpenAI relays audio and may rephrase messages. API charges apply.": "OpenAI verwerkt de audio en kan berichten herformuleren. Er gelden API-kosten.",
 };
 const tr = (t) => useDutch ? words[t] || t : t;
 const state = (t) => ($("state").textContent = tr(t));
@@ -123,7 +122,7 @@ function preferences() {
   let reason = "";
   if (native && (!info.native || agent.value !== "Muse"))
     reason = "Select Muse, pair the SDK and set MUSE_VM_ID.";
-  if ((m === "live" || m === "direct") && !info.cloud)
+  if (m === "live" && !info.cloud)
     reason = "OpenAI Realtime needs an API key and demo disabled.";
   if (chain && stt.value === "Whisper" && !info.local)
     reason = "Install faster-whisper on the server.";
@@ -136,9 +135,7 @@ function preferences() {
         ? useDutch
           ? "Pauzeer om te versturen. Spraak gaat naar " + stt.value + ", antwoorden naar " + tts.value + "."
           : "Pause to send. Speech goes to " + stt.value + " and replies to " + tts.value + "."
-        : m === "direct"
-          ? tr("Live conversation with OpenAI Realtime; the AI provider choice is not used. API charges apply.")
-          : tr("OpenAI relays audio and may rephrase messages. API charges apply."));
+        : tr("Live: OpenAI turns your speech into text for the chosen agent and reads its answer aloud. API charges apply."));
 }
 $("clear").onclick = async () => {
   try {
@@ -283,7 +280,7 @@ async function start() {
     next: 0,
     frames: [],
     quiet: 0,
-    live: ["native", "live", "direct"].includes(mode.value),
+    live: ["native", "live"].includes(mode.value),
   });
   call.className = "on";
   call.textContent = tr("End call");
@@ -342,7 +339,7 @@ async function start() {
       }
       if (msg.flush) flush(s);
       if (msg.you) line(tr("You"), msg.you);
-      if (msg.muse) line(mode.value === "direct" ? "OpenAI" : agent.value, msg.muse);
+      if (msg.muse) line(agent.value, msg.muse);
       if (msg.state) state(msg.state);
       if (msg.speak && !s.skip && voice.value) {
         const u = new SpeechSynthesisUtterance(msg.speak);

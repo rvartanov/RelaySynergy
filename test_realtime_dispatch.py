@@ -81,22 +81,3 @@ class LiveDispatch(unittest.IsolatedAsyncioTestCase):
             await bridge.realtime(Browser(), "Muse", "en", "marin")
         ask.assert_not_awaited()
 
-    async def test_direct_mode_talks_to_openai_without_relay(self):
-        rt = Upstream([
-            {"type": "conversation.item.input_audio_transcription.completed", "transcript": "hello"},
-            {"type": "response.output_audio_transcript.done", "transcript": "hi there"},
-            event(),  # a stray function call must never reach an agent in direct mode
-        ])
-        browser = Browser()
-        with (
-            patch.object(bridge, "connect", return_value=rt),
-            patch.object(bridge, "key", "synthetic"),
-            patch.object(bridge, "ask", AsyncMock()) as ask,
-        ):
-            await bridge.realtime(browser, "Muse", "nl", "marin", direct=True)
-        ask.assert_not_awaited()
-        session = rt.sent[0]["session"]
-        self.assertNotIn("tools", session)
-        self.assertIn("transcription", session["audio"]["input"])
-        self.assertIn({"you": "hello", "state": "Live"}, browser.messages)
-        self.assertIn({"muse": "hi there", "state": "Live"}, browser.messages)

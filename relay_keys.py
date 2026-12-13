@@ -27,6 +27,7 @@ import providers as pr
 
 FIXED = (
     "OPENAI_API_KEY",
+    "OPENAI_CHAT_KEY",
     "ANTHROPIC_API_KEY",
     "ELEVENLABS_KEY",
     "HERMES_KEY",

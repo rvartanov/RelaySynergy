@@ -131,13 +131,13 @@ class Web(WebFixture):
 
 class Studio(WebFixture):
     def test_studio_choices_follow_the_owner(self):
-        r = self.client.post("/studio", json={"mode": "direct"})
+        r = self.client.post("/studio", json={"mode": "live"})
         self.assertEqual(r.status_code, 401)
         self.login()
         for bad in ({"mode": "shell"}, {"agent": "Nobody"}, {"other": "x"}, {"voice": 3}):
             self.assertEqual(self.client.post("/studio", json=bad).status_code, 400, bad)
-        self.assertEqual(self.client.post("/studio", json={"mode": "direct", "voice": "any-device-voice"}).status_code, 200)
-        self.assertEqual(self.client.get("/info").json()["studio"]["mode"], "direct")
+        self.assertEqual(self.client.post("/studio", json={"mode": "live", "voice": "any-device-voice"}).status_code, 200)
+        self.assertEqual(self.client.get("/info").json()["studio"]["mode"], "live")
 
 
 class Keys(WebFixture):

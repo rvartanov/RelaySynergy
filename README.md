@@ -7,11 +7,10 @@ A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a spee
 | Mode | Speech input | AI | Speech output |
 | --- | --- | --- | --- |
 | Chained | Local faster-whisper, OpenAI or compatible transcription endpoint | Muse main chat, Claude, Hermes Agent, GPT, a compatible local model or a remote MCP tool | Piper, local device voice, OpenAI, ElevenLabs or compatible PCM service |
-| OpenAI Live | OpenAI Realtime | The OpenAI Realtime model itself (the agent choice is not used) | Realtime voice |
-| OpenAI Chained | OpenAI Realtime | Selected agent via a function call | Realtime voice |
+| OpenAI Live | OpenAI Realtime | Selected agent via a function call | Realtime voice |
 | Muse Live | Paired Muse Gadget SDK | Muse primary thread | Muse audio |
 
-Chained mode sends a turn after about 720 ms of silence, with a 44-second cap. It waits for the full text response. **Skip audio** stops playback. Chained mode pauses listening during processing and playback. Both live modes use server speech detection and supports playback interruption, but a relay model may rephrase or omit words. Wait for the agent to respond before starting another request. Ending a call cannot recall an already submitted action.
+Chained mode sends a turn after about 720 ms of silence, with a 44-second cap. It waits for the full text response. **Skip audio** stops playback. Chained mode pauses listening during processing and playback. OpenAI Live uses server speech detection and supports playback interruption, but a relay model may rephrase or omit words. Wait for the agent to respond before starting another request. Ending a call cannot recall an already submitted action.
 
 ## Install and upgrade
 
@@ -48,7 +47,7 @@ Use a local agent such as Ollama for a fully local chain after the model downloa
 - **Muse Live** — Install the official Linux Python package in the bridge venv with `.venv/bin/python -m pip install /path/to/muse-gadget-sdk/linux`. Set MUSE_VM_ID to the exact leased VM ID. This experimental adapter needs SDK access to the existing paired identity and server voice admission. It may replace a current call. Leave it disabled if the SDK state is inaccessible to the service user. Do not copy pairing credentials into the web directory.
 - **Claude** — Set ANTHROPIC_API_KEY and optionally CLAUDE_MODEL. This starts an API conversation distinct from Claude.ai history.
 - **Hermes Agent** — Enable its OpenAI-compatible API server. Set HERMES_URL to the full endpoint, for example http://127.0.0.1:8642/v1/chat/completions, plus HERMES_KEY if required and HERMES_MODEL as accepted by the server.
-- **OpenAI** — OPENAI_API_KEY enables GPT chat, transcription, speech synthesis and the Realtime relay. Set OPENAI_CHAT_MODEL if needed. These are separately billed API calls. Live relay sends audio and the selected agent's replies to OpenAI. This app does not take over a ChatGPT app call.
+- **OpenAI** — OPENAI_API_KEY is the voice key: transcription, speech synthesis and OpenAI Live. GPT as an agent needs its own OPENAI_CHAT_KEY (and optionally OPENAI_CHAT_MODEL); the voice key is never used for agent tasks. These are separately billed API calls. Live relay sends audio and the selected agent's replies to OpenAI. This app does not take over a ChatGPT app call.
 - **Other providers** — Copy only the entries you need from [providers.example.json](providers.example.json) into a private providers.json object. Replace sample addresses, models and voice IDs. The keys are the labels shown in the UI. Restart the server. Use HTTPS or loopback HTTP. Keep secrets in environment variables named by the key field. Use trusted providers only.
 
 | Provider kind | Contract |

@@ -48,8 +48,8 @@ function explanation(item) {
       "Installeer Muse Gadget SDK en koppel op de server. Controleer met musegadget doctor."),
     native: t("Requires a paired Python SDK, MUSE_VM_ID and voice admission from Muse.",
       "Vereist de gekoppelde Python-SDK, MUSE_VM_ID en spraaktoegang van Muse."),
-    gpt: t("Add an OpenAI API key below to chat with GPT. API usage is billed separately.",
-      "Voeg hieronder een OpenAI API-sleutel toe om met GPT te chatten. API-gebruik kost apart geld."),
+    gpt: t("Add an OpenAI API key for GPT below. It is separate from the voice key. API usage is billed separately.",
+      "Voeg hieronder een OpenAI API-sleutel voor GPT toe. Die staat los van de stemsleutel. API-gebruik kost apart geld."),
     claude: t("Add an Anthropic API key below. Separate from Claude.ai chats.",
       "Voeg hieronder een Anthropic API-sleutel toe. Staat los van Claude.ai-chats."),
     hermes: t("Hermes also needs HERMES_URL on the server. Add a key below if it asks for one.",
@@ -85,7 +85,7 @@ function explanation(item) {
 }
 
 const keyTitles = {
-  OPENAI_API_KEY: "OpenAI API", ANTHROPIC_API_KEY: "Anthropic API", ELEVENLABS_KEY: "ElevenLabs",
+  OPENAI_API_KEY: t("OpenAI voice", "OpenAI stem"), OPENAI_CHAT_KEY: t("OpenAI agent (GPT)", "OpenAI agent (GPT)"), ANTHROPIC_API_KEY: "Anthropic API", ELEVENLABS_KEY: "ElevenLabs",
   HERMES_KEY: "Hermes", MUSE_MCP_SECRET: "muse-mcp",
 };
 const keyName = (k, i) => k.label || t("Key ", "Sleutel ") + (i + 1);
@@ -206,10 +206,19 @@ function radios(item, legend, choices, current, onpick, extra) {
   return set;
 }
 
+// Ways a service can never offer are left out; only a temporary gap stays greyed with its reason.
+const NEVER = ["provider-no-oauth", "provider-no-mcp", "provider-no-api", "provider-fixed"];
+
 function viaBlock(item, box) {
   if (!item.via) return;
   const names = viaNames();
-  const choices = item.via.choices.map((c) => ({ ...c, label: names[c.value] }));
+  const choices = item.via.choices
+    .filter((c) => !NEVER.includes(c.reason))
+    .map((c) => ({ ...c, label: names[c.value] }));
+  if (choices.length < 2) {
+    box.append(node("p", t("Connection", "Koppeling") + " · " + names[item.via.value], "meta"));
+    return;
+  }
   const pick = item.id === "pref:muse"
     ? (value) => load({ settings: { id: item.id, field: "via", value } },
       t("Connection changed.", "Koppeling gewijzigd."))
@@ -412,7 +421,6 @@ function render() {
   const titles = {
     agents: t("AI providers", "AI-aanbieders"),
     speech: t("Voices", "Stemmen"),
-    access: t("Access to RelaySynergy", "Toegang tot RelaySynergy"),
   };
   for (const [id, title] of Object.entries(titles)) {
     const section = node("section"), list = node("div", undefined, "list");

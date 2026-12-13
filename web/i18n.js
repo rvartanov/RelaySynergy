@@ -1,7 +1,9 @@
 // Interface text: English in the code, Dutch from the catalogue i18n/nl.json.
-// The language is the one saved on the server (Settings), else the browser's.
+// The language is the one saved on the server (Settings); "auto" follows the device.
 const i18n = (() => {
-  let lang = navigator.language.toLowerCase().startsWith("nl") ? "nl" : "en";
+  // "auto" (the default) follows the device or browser language.
+  const device = () => (navigator.language.toLowerCase().startsWith("nl") ? "nl" : "en");
+  let choice = "auto";
   let nl = {};
   const ready = fetch("/i18n/nl.json")
     .then((r) => (r.ok ? r.json() : {}))
@@ -9,9 +11,10 @@ const i18n = (() => {
     .catch(() => {});
   return {
     ready,
-    get lang() { return lang; },
-    set lang(value) { lang = value === "nl" ? "nl" : "en"; },
-    get dutch() { return lang === "nl"; },
+    get lang() { return choice === "auto" ? device() : choice; },
+    get choice() { return choice; },
+    set choice(value) { choice = ["nl", "en"].includes(value) ? value : "auto"; },
+    get dutch() { return this.lang === "nl"; },
     dutchFor(en) { return Object.hasOwn(nl, en) ? nl[en] : en; },
   };
 })();

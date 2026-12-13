@@ -139,6 +139,23 @@ class Studio(WebFixture):
         self.assertEqual(self.client.post("/studio", json={"mode": "live", "voice": "any-device-voice"}).status_code, 200)
         self.assertEqual(self.client.get("/info").json()["studio"]["mode"], "live")
 
+    def test_auto_language(self):
+        self.login()
+        self.assertEqual(self.client.post("/studio", json={"ui": "auto", "lang": "auto"}).status_code, 200)
+        studio = self.client.get("/info").json()["studio"]
+        self.assertEqual((studio["ui"], studio["lang"]), ("auto", "auto"))
+        self.assertEqual(self.client.post("/studio", json={"ui": "fr"}).status_code, 400)
+
+
+class AutoLanguage(unittest.TestCase):
+    def test_speech_services_detect_the_language(self):
+        self.assertEqual(b.languages[0], "auto")
+        self.assertIsNone(b.spoken("auto"))
+        self.assertEqual(b.spoken("nl"), "nl")
+        self.assertEqual(b.language_field("auto"), {})
+        self.assertEqual(b.language_field("en"), {"language": "en"})
+        self.assertIn("the language the speaker uses", b.realtime_session("auto", "marin")["instructions"])
+
 
 class Keys(WebFixture):
     def test_owner_adds_and_reads_key_without_code(self):

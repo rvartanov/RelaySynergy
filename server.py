@@ -358,7 +358,7 @@ async def studio(req: Request):
         "stt": ins,
         "tts": list(outs),
         "lang": b.languages,
-        "ui": ("nl", "en"),
+        "ui": ("auto", "nl", "en"),
     }
     for field, value in data.items():
         if not isinstance(value, str) or len(value) > 200:

@@ -76,7 +76,7 @@ function preferences() {
   voice.replaceChildren();
   if (device) {
     for (const v of synth?.getVoices() || [])
-      if (v.localService && v.lang.toLowerCase().startsWith(lang.value))
+      if (v.localService && v.lang.toLowerCase().startsWith(spokenLanguage()))
         voice.add(new Option(v.name, v.voiceURI));
     if (!voice.length) voice.add(new Option(t("Text only"), ""));
   } else
@@ -110,7 +110,7 @@ $("clear").onclick = async () => {
 };
 async function init() {
   [info] = await Promise.all([fetch("/info").then((r) => r.json()), i18n.ready]);
-  if (info.studio?.ui) i18n.lang = info.studio.ui;
+  i18n.choice = info.studio?.ui;
   if (!info.ok) {
     showLogin(info, post);
     return;
@@ -122,7 +122,8 @@ async function init() {
     ? t("DEMO / ECHO ONLY")
     : t("PERSONAL / VOICE");
   const names = new Intl.DisplayNames([i18n.lang], { type: "language" });
-  for (const code of info.languages) lang.add(new Option(names.of(code), code));
+  for (const code of info.languages)
+    lang.add(new Option(code === "auto" ? t("Auto") : names.of(code), code));
   for (const [select, values] of [
     [agent, info.agents],
     [stt, info.inputs],
@@ -153,6 +154,10 @@ async function init() {
   preferences();
   pickSaved(voice, "voice");
   for (const el of [agent, mode, stt, tts, lang, voice]) el.addEventListener("change", remember);
+}
+// With "auto", device voices follow the device language.
+function spokenLanguage() {
+  return lang.value === "auto" ? navigator.language.toLowerCase().slice(0, 2) : lang.value;
 }
 function pickSaved(el, k) {
   const v = info.studio?.[k];

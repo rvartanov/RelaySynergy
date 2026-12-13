@@ -418,8 +418,9 @@ function render() {
   document.documentElement.lang = i18n.lang;
   $("title").textContent = t("Services");
   document.title = $("title").textContent + " · RelaySynergy";
-  $("switch").lang = i18n.dutch ? "en" : "nl";
-  $("switch").textContent = t("Nederlands");
+  $("switch").value = i18n.choice;
+  $("switch").setAttribute("aria-label", t("Language (Auto follows your device)"));
+  $("switch").options[0].textContent = t("Auto");
   $("subtitle").textContent = t("Each service with its keys, sign-in and model. Keys are stored encrypted on this server.");
   $("refresh").textContent = t("Refresh");
   $("footer").textContent = t("New services and MCP tools are added on the server. Changes apply from the next request.");
@@ -536,7 +537,7 @@ async function load(change, done) {
     if (!languageLoaded) {
       const saved = await fetch("/info", { cache: "no-store" })
         .then((r) => r.json()).then((info) => info?.studio?.ui).catch(() => null);
-      if (saved) i18n.lang = saved;
+      i18n.choice = saved;
       languageLoaded = true;
     }
     const [settings, keyResponse] = await Promise.all([
@@ -574,12 +575,12 @@ async function load(change, done) {
   }
 }
 $("refresh").onclick = () => load();
-$("switch").onclick = () => {
-  i18n.lang = i18n.dutch ? "en" : "nl";
+$("switch").onchange = () => {
+  i18n.choice = $("switch").value;
   // Kept on the server, so every device opens in the same language.
   fetch("/studio", {
     method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
-    body: JSON.stringify({ ui: i18n.lang }),
+    body: JSON.stringify({ ui: i18n.choice }),
   }).catch(() => {});
   render();
   if (!data) load();

@@ -418,8 +418,8 @@ async def audio(ws: WebSocket):
                 await b.chain(ws, agent, stt, tts, lang, voice)
             elif b.demo:
                 raise b.Problem("Demo mode is on.")
-            elif mode == "live" and b.key and voice in b.voices:
-                await b.realtime(ws, agent, lang, voice)
+            elif mode in ("live", "direct") and b.key and voice in b.voices:
+                await b.realtime(ws, agent, lang, voice, direct=mode == "direct")
             elif mode == "native" and agent == "Muse" and b.vm and not b.lock.locked():
                 async with b.lock:
                     await b.native(ws)

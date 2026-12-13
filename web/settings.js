@@ -421,7 +421,6 @@ function render() {
   const titles = {
     agents: t("AI providers", "AI-aanbieders"),
     speech: t("Voices", "Stemmen"),
-    access: t("Access to RelaySynergy", "Toegang tot RelaySynergy"),
   };
   for (const [id, title] of Object.entries(titles)) {
     const section = node("section"), list = node("div", undefined, "list");

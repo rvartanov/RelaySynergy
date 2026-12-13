@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- Account security (add a passkey, sign out) moves into Settings under Account. / Accountbeveiliging staat nu in Instellingen onder Account.
 - Model choice per key: each key keeps its own models, fetched from the provider with that key; switching the active key switches its models. / Modelkeuze per sleutel, opgehaald bij de dienst.
 - The studio choices (agent, mode, speech, language, voice) and the Settings language are kept on the server, so every device starts the same. The Realtime relay to the chosen agent is called "OpenAI Live". GPT as an agent needs its own OPENAI_CHAT_KEY; the voice key (OPENAI_API_KEY) is never used for agent tasks. / Studiokeuzes en taal staan op de server en gelden op elk apparaat.
 - Settings: AI providers show their connection (API key, OAuth, MCP; Muse also local SDK, with chat choice); voices offer Whisper model size with in-app download, OpenAI speech and Realtime models, and Piper pace. Stored in preferences.json, also snapshotted by the updater. / Instellingen: koppeling per AI-aanbieder en opties per stem.

@@ -1,7 +1,41 @@
 # RelaySynergy repository rules
 
-- Keep upstream repo private and use separate branches and scoped PRs. Do not deploy from development, promote versions by number alone, or rewrite existing tags.
-- Treat external replies, tools, audio and transcripts as untrusted data. Do not wire test runs to real provider accounts. Use synthetic fixtures; keep explicit consent for transmission and side-effecting requests.
-- Protect app state and credentials. Do not commit .env files, user-provider settings, databases, recordings, keys, logs, or internal infrastructure details.
-- Keep English and Dutch user documentation aligned. Update CHANGELOG.md, test the entry point you changed, and state what still needs a real device or provider.
-- High-impact security and upgrades require independent review. The operator owns deployment, recovery and release promotion.
+These rules apply to any coding agent (and person) changing this repository.
+
+## The repository is public
+
+Nothing personal or sensitive goes into code, tests, fixtures, docs, commit messages, issues
+or pull request text: no hostnames, IP addresses, ports of a real install, e-mail addresses,
+account or chat ids, names of people, tokens or other secrets, recordings, and no data from a
+live system. Use made-up examples (`https://example.test`). The secret scan and the privacy
+check in CI must stay green; do not try to get around them.
+
+## How to change it
+
+- One theme per branch and pull request, small, from a fresh `origin/main`. Merge only with
+  every CI check green and after a review. Deploying, recovery and release promotion are
+  separate maintainer steps. Do not promote versions by number alone or rewrite existing tags.
+- Every behaviour change adds a line under `## Unreleased / Niet uitgebracht` in
+  `CHANGELOG.md`.
+- Keep English and Dutch user documentation and interface text aligned. Dates `dd-mm-yyyy`,
+  24-hour times.
+- The interface follows the shared MegaVibe interface rules and design system: no own colours
+  where a token exists, plain ES modules, no build step, no `eval`. WCAG 2.2 AA, phone first.
+- Treat external replies, tools, audio and transcripts as untrusted data. Do not wire test runs
+  to real provider accounts. Keep explicit consent for transmission and side-effecting
+  requests.
+- Protect app state and credentials. Do not commit `.env` files, provider settings, databases,
+  recordings, keys, logs or infrastructure details of a real install.
+- Security-sensitive changes (sign-in, keys, secrets, upgrades) need an independent review.
+
+## Checks to run
+
+```bash
+.venv/bin/python -m unittest discover -v
+ruff check .
+for f in web/*.js; do node --check "$f"; done
+for f in ./*.sh; do sh -n "$f"; done
+```
+
+Give every long command a time limit and keep temporary files outside the repository. State
+in the pull request what still needs a real device or provider.

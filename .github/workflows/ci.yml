@@ -29,6 +29,7 @@ jobs:
           python -m venv .audit-venv
           .audit-venv/bin/python -m pip install --require-hashes -r requirements-ci.lock
           .audit-venv/bin/python -m pip_audit --no-deps --require-hashes -r requirements-local.lock
+          .audit-venv/bin/ruff check .
   secrets:
     runs-on: ubuntu-latest
     # gitleaks-action lists the pull request's commits through the API.

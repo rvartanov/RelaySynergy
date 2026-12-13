@@ -1,0 +1,10 @@
+# Lint baseline: pyflakes and pycodestyle errors (ruff's default rule set).
+target-version = "py311"
+extend-exclude = [".venv", ".audit-venv"]
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
+[lint.per-file-ignores]
+# The local audio test checks optional dependencies before importing them.
+"test_local_audio.py" = ["E402"]

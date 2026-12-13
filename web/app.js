@@ -16,6 +16,9 @@ const words = {
   "AI provider": "AI-aanbieder",
   Conversation: "Gespreksmodus",
   Chained: "In stappen",
+  "Live with OpenAI": "Live met OpenAI",
+  "Live via OpenAI to agent": "Live via OpenAI naar agent",
+  "Live conversation with OpenAI Realtime; the AI provider choice is not used. API charges apply.": "Live gesprek met OpenAI Realtime; de gekozen AI-aanbieder wordt niet gebruikt. Er gelden API-kosten.",
   "Speech to text": "Spraak naar tekst",
   "Text to speech": "Tekst naar spraak",
   Language: "Taal",
@@ -121,7 +124,7 @@ function preferences() {
   let reason = "";
   if (native && (!info.native || agent.value !== "Muse"))
     reason = "Select Muse, pair the SDK and set MUSE_VM_ID.";
-  if (m === "live" && !info.cloud)
+  if ((m === "live" || m === "direct") && !info.cloud)
     reason = "OpenAI Realtime needs an API key and demo disabled.";
   if (chain && stt.value === "Whisper" && !info.local)
     reason = "Install faster-whisper on the server.";
@@ -134,7 +137,9 @@ function preferences() {
         ? useDutch
           ? "Pauzeer om te versturen. Spraak gaat naar " + stt.value + ", antwoorden naar " + tts.value + "."
           : "Pause to send. Speech goes to " + stt.value + " and replies to " + tts.value + "."
-        : tr("OpenAI relays audio and may rephrase messages. API charges apply."));
+        : m === "direct"
+          ? tr("Live conversation with OpenAI Realtime; the AI provider choice is not used. API charges apply.")
+          : tr("OpenAI relays audio and may rephrase messages. API charges apply."));
 }
 $("clear").onclick = async () => {
   try {
@@ -262,7 +267,7 @@ async function start() {
     next: 0,
     frames: [],
     quiet: 0,
-    live: ["native", "live"].includes(mode.value),
+    live: ["native", "live", "direct"].includes(mode.value),
   });
   call.className = "on";
   call.textContent = tr("End call");
@@ -321,7 +326,7 @@ async function start() {
       }
       if (msg.flush) flush(s);
       if (msg.you) line(tr("You"), msg.you);
-      if (msg.muse) line(agent.value, msg.muse);
+      if (msg.muse) line(mode.value === "direct" ? "OpenAI" : agent.value, msg.muse);
       if (msg.state) state(msg.state);
       if (msg.speak && !s.skip && voice.value) {
         const u = new SpeechSynthesisUtterance(msg.speak);

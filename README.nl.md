@@ -5,8 +5,8 @@
 RelaySynergy is een privé-spraakstudio en MCP-brug voor één eigenaar. Kies los van elkaar de AI, spraakherkenning en stem. Korte naam: RLS. De Linux-dienst heet `relaysynergy.service`. Dit is een releasekandidaat, niet een live productie-uitrol.
 
 - **Keten:** spraak → tekst → gekozen agent → spraak. Gebruik bijvoorbeeld Whisper en Piper lokaal, of een geselecteerde externe dienst.
-- **Live met OpenAI:** een echt live gesprek met het OpenAI Realtime-model zelf; de gekozen agent doet niet mee.
-- **Live via OpenAI naar agent:** realtime audio via de OpenAI API met de gekozen agent erachter. Dit is betaald API-gebruik en geen overname van een bestaande ChatGPT-oproep.
+- **OpenAI Live:** een echt live gesprek met het OpenAI Realtime-model zelf; de gekozen agent doet niet mee.
+- **OpenAI Chained:** realtime audio via de OpenAI API met de gekozen agent erachter. Dit is betaald API-gebruik en geen overname van een bestaande ChatGPT-oproep.
 - **Muse:** bij voorkeur via een [muse-mcp](https://github.com/niclydon/muse-mcp)-dienst naast de gekoppelde Muse Gadget SDK. Stel `MUSE_MCP_URL`, `MUSE_MCP_SECRET_FILE` (bestand met het origin secret, modus 600, buiten de checkout) en eventueel `MUSE_CHAT` (een toegestane chatnaam, standaard `Main chat`) in. RelaySynergy heeft dan geen toegang tot de gadget-socket of koppelgegevens nodig. Zonder `MUSE_MCP_URL` valt de brug terug op de musegadget-CLI.
 - **Muse Live:** de officiële Muse Gadget SDK met een gekoppeld apparaat en toegestane call. De Muse-app blijft verantwoordelijk voor koppelen.
 - **MCP:** lokale stdio of HTTP met een aparte inlog voor machinegebruik. De ChatGPT Live-route zonder aparte audio-API vereist een bruikbare MCP-koppeling in de betreffende ChatGPT-client; dit is een afzonderlijke acceptatietest.

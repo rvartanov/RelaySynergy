@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 from websockets.asyncio.client import connect
 
 import muse_mcp
-from relay_prefs import prefs, whisper_installed
+import relay_prefs as rp
 import providers as pr
 from providers import Problem
 
@@ -26,7 +26,7 @@ env = os.getenv
 demo = env("DEMO", "1") != "0"
 key = env("OPENAI_API_KEY")
 vm = env("MUSE_VM_ID")
-realtime_transcribe = env("OPENAI_REALTIME_TRANSCRIBE_MODEL", "gpt-4o-mini-transcribe")
+realtime_transcribe = env("OPENAI_REALTIME_TRANSCRIBE_MODEL")  # overrides the Settings choice
 voices = [
     "marin",
     "cedar",
@@ -53,10 +53,10 @@ async def ask(text, agent="Muse", channel="web"):
     if lock.locked():
         raise Problem("Main chat busy. Wait before sending.")
     async with lock:
-        if prefs.get("muse", "via") == "mcp":
+        if rp.prefs.get("muse", "via") == "mcp":
             if not muse_mcp.configured():
                 raise Problem("muse-mcp is not set up on the server. Choose the local SDK in Settings.")
-            return await muse_mcp.ask(text, chat=prefs.get("muse", "chat"))
+            return await muse_mcp.ask(text, chat=rp.prefs.get("muse", "chat"))
         exe = shutil.which("musegadget")
         if not exe:
             raise Problem("Install Muse Gadget SDK and pair this host.")
@@ -99,8 +99,8 @@ def model(size):
 
 def local_text(audio, lang):
     try:
-        size = prefs.get("whisper", "model")
-        if not whisper_installed(size) and env("WHISPER_LOCAL_ONLY", "0" if demo else "1") != "0":
+        size = rp.prefs.get("whisper", "model")
+        if size in rp.WHISPER_SIZES and not rp.whisper_installed(size) and env("WHISPER_LOCAL_ONLY", "0" if demo else "1") != "0":
             raise Problem(f"Whisper {size} is not downloaded yet. Download it in Settings.")
         parts, _ = model(size).transcribe(io.BytesIO(audio), language=lang, vad_filter=True)
         return "".join(p.text for p in parts).strip()
@@ -138,7 +138,7 @@ async def chain(ws, agent, stt, tts, lang, voice):
             r = await api(
                 "transcriptions",
                 files={"file": ("turn.wav", audio, "audio/wav")},
-                data={"model": prefs.get("openai", "stt_model"), "language": lang},
+                data={"model": rp.prefs.get("openai", "stt_model"), "language": lang},
             )
             text = r.json()["text"].strip()
         elif stt != "Whisper":
@@ -159,7 +159,7 @@ async def chain(ws, agent, stt, tts, lang, voice):
                     r = await api(
                         "speech",
                         json={
-                            "model": prefs.get("openai", "tts_model"),
+                            "model": "gpt-4o-mini-tts",
                             "voice": voice,
                             "input": reply[i : i + 1500],
                             "response_format": "pcm",
@@ -201,10 +201,10 @@ def realtime_session(lang, voice, direct):
     }
     if direct:
         # A live conversation with the OpenAI Realtime model itself: no relay, no tools.
-        stt_model = prefs.get("openai", "stt_model")
-        audio["input"]["transcription"] = {
-            "model": stt_model if stt_model != "whisper-1" else realtime_transcribe
-        }
+        stt_model = rp.prefs.get("openai", "stt_model")
+        if realtime_transcribe or stt_model == "whisper-1":
+            stt_model = realtime_transcribe or "gpt-4o-mini-transcribe"
+        audio["input"]["transcription"] = {"model": stt_model}
         return {
             "type": "realtime",
             "instructions": f"You are a helpful voice assistant. Speak {lang} unless the user switches language. Keep answers short and natural.",
@@ -234,7 +234,7 @@ async def realtime(ws, agent, lang, voice, direct=False):
     # Relay: force exactly one tool on the first response. Only the readback has tools disabled.
     seen_calls = set()
     async with connect(
-        "wss://api.openai.com/v1/realtime?" + urlencode({"model": prefs.get("openai", "realtime_model")}),
+        "wss://api.openai.com/v1/realtime?" + urlencode({"model": rp.prefs.get("openai", "realtime_model")}),
         additional_headers={"Authorization": "Bearer " + key},
         max_size=8388608,
     ) as rt:

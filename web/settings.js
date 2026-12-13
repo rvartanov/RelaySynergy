@@ -2,10 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 let dutch = navigator.language.toLowerCase().startsWith("nl");
-try {
-  const preferred = localStorage.getItem("relay.settings.language");
-  if (preferred) dutch = preferred === "nl";
-} catch { /* private browsing */ }
+let languageLoaded = false;
 const t = (en, nl) => dutch ? nl : en;
 const group = {
   chat: "agents", anthropic: "agents", mcp: "agents", audio: "speech", stt: "speech",
@@ -225,7 +222,8 @@ function optionBlocks(item, box) {
   for (const o of item.options || []) {
     const choices = o.choices.map((c) => ({
       ...c,
-      label: c.hint ? `${c.value} · ${c.hint.size} · ${hints[c.hint.speed] || c.hint.speed}` : values[c.value] || c.value,
+      label: c.hint?.size === "server" ? `${c.value} · ${t("set on the server", "ingesteld op de server")}`
+        : c.hint ? `${c.value} · ${c.hint.size} · ${hints[c.hint.speed] || c.hint.speed}` : values[c.value] || c.value,
     }));
     const extra = item.download && o.field === "model"
       ? (c, row) => {
@@ -452,6 +450,11 @@ async function load(change, done) {
   try {
     if (change?.keys) await send("/api/keys", change.keys);
     if (change?.settings) await send("/api/settings", change.settings);
+    if (!languageLoaded) {
+      const saved = (await (await fetch("/info", { cache: "no-store" })).json())?.studio?.ui;
+      if (saved) dutch = saved === "nl";
+      languageLoaded = true;
+    }
     const [settings, keyResponse] = await Promise.all([
       fetch("/api/settings", { cache: "no-store" }),
       fetch("/api/keys", { cache: "no-store" }),
@@ -487,7 +490,11 @@ async function load(change, done) {
 $("refresh").onclick = () => load();
 $("switch").onclick = () => {
   dutch = !dutch;
-  try { localStorage.setItem("relay.settings.language", dutch ? "nl" : "en"); } catch { /* private browsing */ }
+  // Kept on the server, so every device opens in the same language.
+  fetch("/studio", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
+    body: JSON.stringify({ ui: dutch ? "nl" : "en" }),
+  }).catch(() => {});
   render();
   if (!data) load();
 };

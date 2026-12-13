@@ -73,19 +73,19 @@ class PrefsTests(unittest.TestCase):
         self.assertFalse(next(c for c in gpt["via"]["choices"] if c["value"] == "oauth")["available"])
 
     def test_choice_is_saved_privately_and_reloaded(self):
-        self.assertEqual(self.post(id="pref:openai", field="tts_model", value="tts-1-hd").status_code, 200)
+        self.assertEqual(self.post(id="pref:openai", field="stt_model", value="gpt-4o-transcribe").status_code, 200)
         self.assertEqual(self.post(id="pref:muse", field="chat", value="Side").status_code, 200)
         self.assertEqual(providers.history, {})  # Muse context is not carried to another chat
         path = self.dir / "preferences.json"
         self.assertEqual(path.stat().st_mode & 0o077, 0)
         again = rp.Prefs()
         again.load(path)
-        self.assertEqual(again.get("openai", "tts_model"), "tts-1-hd")
+        self.assertEqual(again.get("openai", "stt_model"), "gpt-4o-transcribe")
         self.assertEqual(again.get("muse", "chat"), "Side")
 
     def test_only_offered_values(self):
         for body in (
-            dict(id="pref:openai", field="tts_model", value="https://evil.example"),
+            dict(id="pref:openai", field="stt_model", value="https://evil.example"),
             dict(id="pref:openai", field="url", value="x"),
             dict(id="pref:nothing", field="model", value="x"),
             dict(id="pref:whisper", field="model", value="small", extra=1),
@@ -98,12 +98,12 @@ class PrefsTests(unittest.TestCase):
         self.assertFalse((self.dir / "preferences.json").exists())
 
     def test_stale_value_falls_back_to_default(self):
-        (self.dir / "preferences.json").write_text('{"muse": {"chat": "Gone"}, "openai": {"tts_model": "tts-1"}}')
+        (self.dir / "preferences.json").write_text('{"muse": {"chat": "Gone"}, "openai": {"stt_model": "whisper-1"}}')
         (self.dir / "preferences.json").chmod(0o600)
         fresh = rp.Prefs()
         fresh.load(self.dir / "preferences.json")
         self.assertEqual(fresh.get("muse", "chat"), "Main chat")
-        self.assertEqual(fresh.get("openai", "tts_model"), "tts-1")
+        self.assertEqual(fresh.get("openai", "stt_model"), "whisper-1")
 
     def test_whisper_sizes_follow_local_cache(self):
         snap = self.hf / "models--Systran--faster-whisper-small" / "snapshots" / "abc"
@@ -130,6 +130,25 @@ class PrefsTests(unittest.TestCase):
     def test_piper_speed(self):
         rp.prefs.set("piper", "speed", "fast")
         self.assertEqual(providers.piper_speed(), "0.85")
+
+
+    def test_greyed_choices_are_refused(self):
+        with patch.dict(os.environ, {"MUSE_MCP_URL": ""}), patch.object(settings.shutil, "which", return_value=None):
+            self.assertEqual(self.post(id="pref:muse", field="via", value="mcp").status_code, 409)
+            self.assertEqual(self.post(id="pref:muse", field="via", value="sdk").status_code, 409)
+        self.assertEqual(self.post(id="pref:whisper", field="model", value="large-v3").status_code, 409)
+
+    def test_custom_whisper_model_still_offered(self):
+        with patch.dict(os.environ, {"WHISPER_MODEL": "/opt/models/custom"}):
+            values = [c["value"] for c in self.item("Whisper")["options"][0]["choices"]]
+            self.assertIn("/opt/models/custom", values)
+            self.assertEqual(rp.prefs.get("whisper", "model"), "/opt/models/custom")
+
+    def test_studio_choices_saved_for_every_device(self):
+        rp.prefs.set_studio({"mode": "direct", "ui": "nl"})
+        again = rp.Prefs()
+        again.load(self.dir / "preferences.json")
+        self.assertEqual(again.studio(), {"mode": "direct", "ui": "nl"})
 
 
 if __name__ == "__main__":

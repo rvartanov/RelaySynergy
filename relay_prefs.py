@@ -23,9 +23,14 @@ WHISPER_SIZES = {
     "large-v3": ("3 GB", "slowest"),
 }
 OPENAI_STT = ("gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1")
-OPENAI_TTS = ("gpt-4o-mini-tts", "tts-1", "tts-1-hd")
 OPENAI_REALTIME = ("gpt-realtime", "gpt-realtime-mini")
+STUDIO = ("agent", "mode", "stt", "tts", "lang", "voice", "ui")
 PIPER_SPEED = {"slow": "1.2", "normal": "1.0", "fast": "0.85"}
+
+
+def whisper_default():
+    """The server's WHISPER_MODEL; may be a size or a local model folder."""
+    return env("WHISPER_MODEL") or "base"
 
 
 def muse_chats():
@@ -37,10 +42,9 @@ def muse_chats():
 def schema():
     """service -> field -> (default, allowed values)."""
     return {
-        "whisper": {"model": (env("WHISPER_MODEL", "base"), tuple(WHISPER_SIZES))},
+        "whisper": {"model": (whisper_default(), tuple(dict.fromkeys([*WHISPER_SIZES, whisper_default()])))},
         "openai": {
             "stt_model": ("gpt-4o-mini-transcribe", OPENAI_STT),
-            "tts_model": ("gpt-4o-mini-tts", OPENAI_TTS),
             "realtime_model": (env("OPENAI_REALTIME_MODEL", "gpt-realtime"), OPENAI_REALTIME),
         },
         "piper": {"speed": ("normal", tuple(PIPER_SPEED))},
@@ -69,6 +73,11 @@ class Prefs:
         data = json.loads(self.path.read_bytes())
         if not isinstance(data, dict):
             raise ValueError("Invalid preferences file")
+        studio = data.get("studio")
+        if isinstance(studio, dict):
+            self.values["studio"] = {
+                k: v for k, v in studio.items() if k in STUDIO and isinstance(v, str) and len(v) <= 200
+            }
         allowed = schema()
         for service, fields in data.items():
             if service not in allowed or not isinstance(fields, dict):
@@ -94,10 +103,20 @@ class Prefs:
             self._save(updated)
         self.values = updated
 
+    def studio(self):
+        return dict(self.values.get("studio", {}))
+
+    def set_studio(self, choices):
+        """Studio choices the server already checked; kept for every device."""
+        updated = {**self.values, "studio": {**self.values.get("studio", {}), **choices}}
+        if self.path is not None:
+            self._save(updated)
+        self.values = updated
+
     def _save(self, values):
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         if self.path.parent.stat().st_mode & 0o077 or self.path.is_symlink():
-            raise ValueError("Preferences storage must be private")
+            raise PermissionError("Preferences storage must be private")
         with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as file:
             tmp = Path(file.name)
             try:
@@ -138,10 +157,12 @@ def download_whisper(size):
             from faster_whisper import download_model
 
             download_model(size)
-            prefs.downloads.pop(size, None)
+            with prefs.lock:
+                prefs.downloads.pop(size, None)
             log.info("action=whisper-download target=%s outcome=ok", size)
         except Exception as exc:  # network, disk; reported in the inventory
-            prefs.downloads[size] = "failed"
+            with prefs.lock:
+                prefs.downloads[size] = "failed"
             log.warning("action=whisper-download target=%s outcome=%s", size, type(exc).__name__)
 
     threading.Thread(target=job, daemon=True).start()

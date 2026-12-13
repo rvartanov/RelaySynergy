@@ -123,6 +123,15 @@ def _route_via(name, r, oauth):
     return _via(current, {m: "provider-fixed" for m in ("api", "oauth", "mcp") if m != current})
 
 
+def _pref_ready(service, field, value):
+    """Refuse choices the page shows greyed out."""
+    if service == "muse" and field == "via":
+        return muse_mcp.configured() if value == "mcp" else bool(shutil.which("musegadget"))
+    if service == "whisper" and field == "model" and value in rp.WHISPER_SIZES:
+        return rp.whisper_installed(value) or os.getenv("WHISPER_LOCAL_ONLY", "1") == "0"
+    return True
+
+
 NO_OAUTH = "provider-no-oauth"  # catalogue keys the page turns into plain words
 NO_MCP = "provider-no-mcp"
 NO_API = "provider-no-api"
@@ -202,6 +211,9 @@ def _inventory(oidc, incoming):
                 {"size": download, "speed": speed},
             )
         )
+    custom = rp.whisper_default()
+    if custom not in rp.WHISPER_SIZES:
+        sizes.append(_choice(custom, True, None, {"size": "server", "speed": "server"}))
     add(
         "stt",
         "Whisper",
@@ -236,7 +248,6 @@ def _inventory(oidc, incoming):
         id="pref:openai",
         options=[
             _option("openai", "stt_model", [_choice(v) for v in rp.OPENAI_STT]),
-            _option("openai", "tts_model", [_choice(v) for v in rp.OPENAI_TTS]),
             _option("openai", "realtime_model", [_choice(v) for v in rp.OPENAI_REALTIME]),
         ],
     )
@@ -384,8 +395,10 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
                 isinstance(body[k], str) for k in ("field", "value")
             ):
                 raise HTTPException(400)
-            if audio_lock and audio_lock.locked():
+            if (audio_lock and audio_lock.locked()) or (service == "muse" and b.lock.locked()):
                 raise HTTPException(409)
+            if not _pref_ready(service, body["field"], body["value"]):
+                raise HTTPException(409, "Not available on this server")
             try:
                 rp.prefs.set(service, body["field"], body["value"])
             except (KeyError, ValueError):

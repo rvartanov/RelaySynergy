@@ -336,6 +336,42 @@ async def complete(req: Request, key: str):
     return RedirectResponse("/")
 
 
+MODES = ("chain", "native", "live", "direct")
+
+
+@app.post("/studio")
+async def studio(req: Request):
+    """Remember the studio choices on the server, so every device gets them."""
+    if req.app.state.auth.phase(req) != "active":
+        raise HTTPException(401)
+    try:
+        data = await req.json()
+    except ValueError:
+        raise HTTPException(400)
+    if not isinstance(data, dict) or set(data) - set(relay_prefs.STUDIO):
+        raise HTTPException(400)
+    ins, outs = speech()
+    allowed = {
+        "agent": agents(),
+        "mode": MODES,
+        "stt": ins,
+        "tts": list(outs),
+        "lang": b.languages,
+        "ui": ("nl", "en"),
+    }
+    for field, value in data.items():
+        if not isinstance(value, str) or len(value) > 200:
+            raise HTTPException(400)
+        # A device voice name differs per device; it is applied only where it exists.
+        if field != "voice" and value not in allowed[field]:
+            raise HTTPException(400)
+    try:
+        relay_prefs.prefs.set_studio(data)
+    except OSError:
+        raise HTTPException(503, "Unable to write private settings")
+    return {}
+
+
 @app.post("/clear")
 async def clear(req: Request):
     if req.app.state.auth.phase(req) != "active":
@@ -364,6 +400,7 @@ async def info(req: Request):
         local=bool(importlib.util.find_spec("faster_whisper")),
         voices=b.voices,
         languages=b.languages,
+        studio=relay_prefs.prefs.studio(),
     )
 
 

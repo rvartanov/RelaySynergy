@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 import bridge as b
 import providers as p
+import relay_prefs
 import server as s
 
 
@@ -36,6 +37,9 @@ class WebFixture(unittest.TestCase):
         self.enterContext(patch.object(s.app.state, "auth", self.owner))
         self.enterContext(patch.object(s, "token_hash", auth.digest(self.token).hex()))
         self.enterContext(patch.object(b, "demo", True))
+        prefs = relay_prefs.Prefs()
+        prefs.path = root / "state" / "preferences.json"
+        self.enterContext(patch.object(relay_prefs, "prefs", prefs))
         self.client = TestClient(
             s.app, base_url=s.origin, headers={"origin": s.origin, "X-Relay": "1"}
         )
@@ -123,6 +127,17 @@ class Web(WebFixture):
             )
             self.assertEqual(r.status_code, 200, r.text)
             self.assertEqual(r.json()["result"]["content"][0]["text"], "Demo · Hi")
+
+
+class Studio(WebFixture):
+    def test_studio_choices_follow_the_owner(self):
+        r = self.client.post("/studio", json={"mode": "direct"})
+        self.assertEqual(r.status_code, 401)
+        self.login()
+        for bad in ({"mode": "shell"}, {"agent": "Nobody"}, {"other": "x"}, {"voice": 3}):
+            self.assertEqual(self.client.post("/studio", json=bad).status_code, 400, bad)
+        self.assertEqual(self.client.post("/studio", json={"mode": "direct", "voice": "any-device-voice"}).status_code, 200)
+        self.assertEqual(self.client.get("/info").json()["studio"]["mode"], "direct")
 
 
 class Keys(WebFixture):

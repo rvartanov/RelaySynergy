@@ -11,51 +11,15 @@ const agent = $("agent"),
 let info,
   current,
   level = 0;
-const words = {
-  "Voice studio": "Spraakstudio",
-  "AI provider": "AI-aanbieder",
-  Conversation: "Gespreksmodus",
-  Chained: "In stappen",
-  "Live: OpenAI turns your speech into text for the chosen agent and reads its answer aloud. API charges apply.": "Live: OpenAI geeft je spraak door aan de gekozen agent en leest het antwoord voor. Er gelden API-kosten.",
-  "Speech to text": "Spraak naar tekst",
-  "Text to speech": "Tekst naar spraak",
-  Language: "Taal",
-  Voice: "Stem",
-  "Start call": "Gesprek starten",
-  "End call": "Gesprek stoppen",
-  "Call closed": "Gesprek beëindigd",
-  "Skip audio": "Audio overslaan",
-  "Clear local chat": "Lokale chat wissen",
-  "Local history cleared": "Lokale chat gewist",
-  "Type a message": "Typ een bericht",
-  "Text only": "Alleen tekst",
-  Send: "Versturen",
-  You: "Jij",
-  Listening: "Luisteren",
-  Sending: "Versturen",
-  Ready: "Klaar",
-  Connecting: "Verbinden",
-  "Waiting for reply": "Wachten op antwoord",
-  "Network too slow": "Netwerk te traag",
-  "Choices not saved": "Keuzes niet opgeslagen",
-  "Use HTTPS or localhost for microphone access.": "Gebruik HTTPS of localhost voor de microfoon.",
-  "Select Muse, pair the SDK and set MUSE_VM_ID.": "Kies Muse, koppel de SDK en stel MUSE_VM_ID in.",
-  "OpenAI Realtime needs an API key and demo disabled.": "OpenAI Realtime vereist een API-sleutel en werkt niet in de demo.",
-  "Install faster-whisper on the server.": "Installeer faster-whisper op de server.",
-  "Direct Muse audio. May replace an active call.": "Rechtstreeks met Muse. Dit kan een actief gesprek vervangen.",
-};
-const tr = (t) => useDutch ? words[t] || t : t;
-const state = (t) => ($("state").textContent = tr(t));
+const state = (text) => ($("state").textContent = t(text));
 
+// The English text in the page is the catalogue key.
 function translateRoom() {
-  if (!useDutch) return;
-  for (const el of document.querySelectorAll("#room h1, #room label, #room button, #room option, #state")) {
+  for (const el of document.querySelectorAll("#room h1, #room label, #room button, #room option, #state, #room footer")) {
     if (el.firstChild?.nodeType === Node.TEXT_NODE)
-      el.firstChild.textContent = tr(el.firstChild.textContent.trim());
+      el.firstChild.textContent = t(el.firstChild.textContent.trim());
   }
-  $("text").placeholder = tr($("text").placeholder);
-  document.querySelector("#room footer").textContent =
-    "AI-stemmen · Berichten kunnen je agent acties laten uitvoeren.";
+  $("text").placeholder = t($("text").placeholder);
 }
 function line(who, text) {
   const p = document.createElement("p"),
@@ -88,7 +52,7 @@ $("chat").onsubmit = async (e) => {
   if (!text || input.disabled) return;
   input.disabled = agent.disabled = call.disabled = true;
   input.value = "";
-  line(tr("You"), text);
+  line(t("You"), text);
   state("Waiting for reply");
   try {
     line(agent.value, (await post("ask", { text, agent: agent.value })).reply);
@@ -114,7 +78,7 @@ function preferences() {
     for (const v of synth?.getVoices() || [])
       if (v.localService && v.lang.toLowerCase().startsWith(lang.value))
         voice.add(new Option(v.name, v.voiceURI));
-    if (!voice.length) voice.add(new Option(tr("Text only"), ""));
+    if (!voice.length) voice.add(new Option(t("Text only"), ""));
   } else
     for (const v of chain ? info.outputs[tts.value] : info.voices)
       voice.add(new Option(v, v));
@@ -128,14 +92,12 @@ function preferences() {
     reason = "Install faster-whisper on the server.";
   call.disabled = !!reason;
   $("note").textContent =
-    tr(reason) ||
+    t(reason) ||
     (native
-      ? tr("Direct Muse audio. May replace an active call.")
+      ? t("Direct Muse audio. May replace an active call.")
       : chain
-        ? useDutch
-          ? "Pauzeer om te versturen. Spraak gaat naar " + stt.value + ", antwoorden naar " + tts.value + "."
-          : "Pause to send. Speech goes to " + stt.value + " and replies to " + tts.value + "."
-        : tr("Live: OpenAI turns your speech into text for the chosen agent and reads its answer aloud. API charges apply."));
+        ? t("Pause to send. Speech goes to {stt} and replies to {tts}.", { stt: stt.value, tts: tts.value })
+        : t("Live: OpenAI turns your speech into text for the chosen agent and reads its answer aloud. API charges apply."));
 }
 $("clear").onclick = async () => {
   try {
@@ -147,7 +109,8 @@ $("clear").onclick = async () => {
   }
 };
 async function init() {
-  info = await (await fetch("/info")).json();
+  [info] = await Promise.all([fetch("/info").then((r) => r.json()), i18n.ready]);
+  if (info.studio?.ui) i18n.lang = info.studio.ui;
   if (!info.ok) {
     showLogin(info, post);
     return;
@@ -156,9 +119,9 @@ async function init() {
   translateRoom();
   $("room").hidden = $("exit").hidden = false;
   $("badge").textContent = info.demo
-    ? useDutch ? "DEMO / ALLEEN ECHO" : "DEMO / ECHO ONLY"
-    : useDutch ? "PERSOONLIJK / SPRAAK" : "PERSONAL / VOICE";
-  const names = new Intl.DisplayNames([useDutch ? "nl" : "en"], { type: "language" });
+    ? t("DEMO / ECHO ONLY")
+    : t("PERSONAL / VOICE");
+  const names = new Intl.DisplayNames([i18n.lang], { type: "language" });
   for (const code of info.languages) lang.add(new Option(names.of(code), code));
   for (const [select, values] of [
     [agent, info.agents],
@@ -169,7 +132,7 @@ async function init() {
   for (const [id, name] of Object.entries(info.connections)) {
     const a = document.createElement("a");
     a.href = "/connect/" + id;
-    a.textContent = useDutch ? name + " koppelen" : "Connect " + name;
+    a.textContent = t("Connect {name}", { name });
     $("connections").append(a);
   }
   agent.onchange = () => {
@@ -217,7 +180,7 @@ function stop(message = "Ready") {
   }
   for (const el of [agent, mode, stt, tts, lang, voice, $("text"), $("clear")])
     el.disabled = false;
-  call.textContent = tr("Start call");
+  call.textContent = t("Start call");
   call.className = "";
   $("skip").hidden = true;
   level = 0;
@@ -283,7 +246,7 @@ async function start() {
     live: ["native", "live"].includes(mode.value),
   });
   call.className = "on";
-  call.textContent = tr("End call");
+  call.textContent = t("End call");
   $("skip").hidden = s.live;
   for (const el of [agent, mode, stt, tts, lang, voice, $("text"), $("clear")])
     el.disabled = true;
@@ -338,7 +301,7 @@ async function start() {
         state("Listening");
       }
       if (msg.flush) flush(s);
-      if (msg.you) line(tr("You"), msg.you);
+      if (msg.you) line(t("You"), msg.you);
       if (msg.muse) line(agent.value, msg.muse);
       if (msg.state) state(msg.state);
       if (msg.speak && !s.skip && voice.value) {

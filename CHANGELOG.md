@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- Interface text comes from one Dutch catalogue (`web/i18n/nl.json`); the studio also opens in the language saved in Settings. / Alle interfacetekst komt uit één Nederlandse catalogus; de studio volgt de taal uit Instellingen.
 - Pages tell search engines not to index them (`X-Robots-Tag`); CI adds a ruff lint and a privacy check; repository rules, security tier and licence are stated. / Pagina's worden niet geïndexeerd; CI controleert ook lint en privacy.
 - Account security (add a passkey, sign out) moves into Settings under Account. / Accountbeveiliging staat nu in Instellingen onder Account.
 - Model choice per key: each key keeps its own models, fetched from the provider with that key; switching the active key switches its models. / Modelkeuze per sleutel, opgehaald bij de dienst.

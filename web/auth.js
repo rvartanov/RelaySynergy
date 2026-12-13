@@ -1,23 +1,13 @@
 // Passkeys are always a second factor. Only the server grants a session.
-const useDutch = navigator.language.toLowerCase().startsWith("nl");
+// Translates the sign-in form; the English text in the page is the catalogue key.
 function translateAuth() {
-  if (!useDutch) return;
-  document.documentElement.lang = "nl";
-  const labels = {
-    "gate-title": "Inloggen",
-    "username-label": "Gebruikersnaam",
-    "password-label": "Wachtwoord",
-    "submit-password": "Verder",
-    oauth: "Inloggen met ChatGPT",
-    "totp-label": "Code uit je authenticator",
-    "verify-code": "Bevestigen",
-    "verify-key": "Gebruik een passkey",
-    cancel: "Terug naar inloggen",
-    settings: "Instellingen",
-    exit: "Uitloggen",
-  };
-  for (const [id, label] of Object.entries(labels))
-    document.getElementById(id).textContent = label;
+  document.documentElement.lang = i18n.lang;
+  for (const id of ["gate-title", "username-label", "password-label", "submit-password", "oauth",
+    "totp-label", "verify-code", "verify-key", "cancel", "settings", "exit"]) {
+    const el = document.getElementById(id);
+    el.dataset.en ??= el.textContent.trim();
+    el.textContent = t(el.dataset.en);
+  }
 }
 
 async function passkey(post, register) {
@@ -28,7 +18,7 @@ async function passkey(post, register) {
   const key = window.PublicKeyCredential;
   const parse = register ? key?.parseCreationOptionsFromJSON : key?.parseRequestOptionsFromJSON;
   if (!parse)
-    throw Error(useDutch ? "Gebruik een recente browser of je authenticator." : "Use a recent browser or your authenticator.");
+    throw Error(t("Use a recent browser or your authenticator."));
   const params = { publicKey: parse.call(key, opts) };
   const credential = register ? await navigator.credentials.create(params) : await navigator.credentials.get(params);
   await post(base + "/finish", credential.toJSON());
@@ -46,13 +36,7 @@ function bindAuth(id, action, output = "error") {
     try {
       await action();
     } catch (err) {
-      $(output).textContent = useDutch ? ({
-        "Sign-in failed. Check your details and try again.": "Inloggen mislukt. Controleer je gegevens en gebruik een nieuwe code.",
-        "No passkey registered. Use your authenticator code.": "Nog geen passkey. Gebruik de code uit je authenticator.",
-        "Sign out and sign in again to add a passkey.": "Log uit en opnieuw in om een passkey toe te voegen.",
-        "Too many attempts. Try again later.": "Te veel pogingen. Probeer het later opnieuw.",
-        "Owner sign-in has not been configured.": "De beheerder moet inloggen nog instellen.",
-      }[err.message] || err.message) : err.message;
+      $(output).textContent = t(err.message);
     } finally {
       control.disabled = false;
     }
@@ -67,7 +51,7 @@ function showLogin(info, post) {
   $("second").hidden = !second;
   $("oauth").hidden = !info.oidc;
   if (second) {
-    $("gate-title").textContent = useDutch ? "Tweede stap" : "Two-step verification";
+    $("gate-title").textContent = t("Two-step verification");
     $("otp").focus();
   }
   bindAuth("primary", async () => {

@@ -503,6 +503,8 @@ class PublicAssets(StaticFiles):
         "settings.js",
         "i18n.js",
         "i18n/nl.json",
+        "ds/tokens.css",
+        "ds/base.css",
     }
 
     async def get_response(self, path, scope):

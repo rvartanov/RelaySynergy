@@ -1,19 +1,9 @@
-:root {
-  color-scheme: dark;
-  font: 16px system-ui;
-  color: #eff4ff;
-  background: #0a101d;
-  --teal: #66efd0;
-}
-body {
-  margin: 0;
-  background: radial-gradient(ellipse at 50% 30%, #152842, transparent 65%);
-  min-height: 100vh;
-}
+/* RelaySynergy on the vendored design system (web/ds). Tokens only: no own colours. */
 main {
+  width: 100%;
   max-width: 510px;
-  margin: auto;
-  padding: 20px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4);
 }
 header,
 .row,
@@ -21,45 +11,40 @@ form,
 #prefs {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 header {
   justify-content: space-between;
-  margin-bottom: 32px;
+  margin-bottom: var(--space-4);
 }
 strong {
-  font-size: 21px;
-  letter-spacing: -0.7px;
+  font-size: var(--type-h2);
 }
 i,
-a,
 #badge {
-  color: var(--teal);
+  color: var(--accent);
 }
 i {
-  font-size: 30px;
+  font-style: normal;
+  font-size: 28px;
   vertical-align: middle;
 }
 h1 {
-  font-size: 32px;
-  letter-spacing: -1.3px;
-  margin: 6px 0;
+  margin: var(--space-1) 0;
 }
 #badge,
 label,
 footer {
-  font-size: 12px;
+  font-size: var(--type-small);
   letter-spacing: 0.5px;
 }
 label,
 footer,
 p {
-  color: #aec1d6;
+  color: var(--secondary);
 }
-p,
-footer {
-  line-height: 1.55;
-  font-size: 14px;
+p {
+  font-size: var(--type-secondary);
 }
 label,
 #call,
@@ -71,59 +56,58 @@ select,
 input,
 button {
   font: inherit;
-  font-size: 16px;
-  border: 1px solid #35445c;
-  border-radius: 14px;
-  padding: 13px;
-  color: inherit;
-  background: #141f32;
+  min-height: var(--control);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  padding: 0 var(--space-3);
+  color: var(--ink);
+  background: var(--surface);
 }
 select {
   display: block;
   width: 100%;
-  margin: 5px 0 14px;
-  color: white;
+  margin: var(--space-1) 0 var(--space-3);
 }
 button {
-  background: var(--teal);
-  color: #08241f;
-  font-weight: 650;
+  background: var(--action);
+  color: var(--on-action);
+  border-color: transparent;
+  font-weight: 600;
+  padding: 0 var(--space-4);
   cursor: pointer;
-  border: none;
 }
 button:disabled {
   opacity: 0.55;
-  cursor: default;
+  cursor: not-allowed;
 }
 #exit,
 #skip {
-  color: #c6d6ee;
-  background: #202e44;
-  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--line);
+  font-size: var(--type-secondary);
 }
 #stage {
   text-align: center;
-  padding: 16px 0 24px;
+  padding: var(--space-2) 0 var(--space-4);
 }
 #orb {
-  margin: 0 auto 15px;
+  margin: 0 auto var(--space-3);
   display: grid;
   place-items: center;
-  width: 158px;
-  height: 158px;
+  width: 128px;
+  height: 128px;
   border-radius: 50%;
-  box-shadow:
-    0 0 60px #28dbc026,
-    inset 0 0 32px #4cdac744;
-  border: 1px solid #63dcca85;
-  background: radial-gradient(circle at 30% 16%, #316171, #132434 70%);
+  border: 1px solid var(--accent);
+  background: var(--subtle);
+  box-shadow: var(--shadow-2);
 }
 canvas {
-  width: 142px;
+  width: 112px;
 }
 #state {
-  font-size: 14px;
-  color: #92e9db;
+  font-size: var(--type-secondary);
+  color: var(--accent);
 }
 #log {
   max-height: 34vh;
@@ -132,64 +116,55 @@ canvas {
   white-space: pre-wrap;
 }
 #log p {
-  color: #ebf1fa;
-  padding: 12px;
-  background: #17263a;
-  border-radius: 14px;
+  color: var(--ink);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: var(--radius);
 }
 #log b {
-  color: var(--teal);
+  color: var(--accent);
   display: block;
-  font-size: 12px;
+  font-size: var(--type-small);
 }
 form,
 footer,
 a {
-  margin-top: 20px;
+  margin-top: var(--space-5);
 }
 a {
   display: block;
 }
-footer {
-  font-size: 12px;
-}
 #note {
-  margin: 0 0 14px;
+  margin: 0 0 var(--space-3);
 }
 #call.on {
-  background: #ffafa2;
+  background: var(--error);
+  color: var(--surface);
 }
 #prefs[hidden],
 [hidden] {
   display: none;
 }
-#clear {
-  font-size: 13px;
+#clear,
+button.secondary {
   background: transparent;
-  color: var(--teal);
-  padding: 16px 0 0;
+  color: var(--action);
+  padding: 0;
 }
-#orb {
-  width: 128px;
-  height: 128px;
+#clear {
+  font-size: var(--type-secondary);
+  margin-top: var(--space-3);
 }
-#stage {
-  padding: 8px 0 18px;
-}
-header {
-  margin-bottom: 18px;
-}
-
 #gate form {
   flex-direction: column;
   align-items: stretch;
-  margin-top: 24px;
+  margin-top: var(--space-5);
 }
 #gate input {
   display: block;
   width: 100%;
-  box-sizing: border-box;
-  margin: 6px 0;
+  margin: var(--space-1) 0;
 }
 #otp {
   letter-spacing: 0.4em;
@@ -197,12 +172,8 @@ header {
 }
 #gate a {
   text-align: center;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 #error {
-  color: #ffafa2;
-}
-button.secondary {
-  color: var(--teal);
-  background: transparent;
+  color: var(--error);
 }

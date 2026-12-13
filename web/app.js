@@ -85,7 +85,7 @@ function preferences() {
   if ([...voice.options].some((o) => o.value === old)) voice.value = old;
   let reason = "";
   if (native && (!info.native || agent.value !== "Muse"))
-    reason = "Select Muse, pair the SDK and set MUSE_VM_ID.";
+    reason = "Muse Live is not available yet: Muse does not accept voice calls from this server.";
   if (m === "live" && !info.cloud)
     reason = "OpenAI Realtime needs an API key and demo disabled.";
   if (chain && stt.value === "Whisper" && !info.local)

@@ -12,9 +12,9 @@ systemctl --user show-environment >/dev/null || fail 'No user systemd session.'
 dir=$(pwd -P)
 case "$dir" in *[!a-zA-Z0-9_./-]*) fail 'Use a checkout path without spaces or special characters.';; esac
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-unit="$units/viberelay.service"
-[ ! -e "$unit" ] && [ ! -L "$unit" ] || fail 'A VibeRelay unit already exists.'
-if systemctl --user cat viberelay.service >/dev/null 2>&1; then fail 'VibeRelay already installed.'; fi
+unit="$units/relaysynergy.service"
+[ ! -e "$unit" ] && [ ! -L "$unit" ] || fail 'A RelaySynergy unit already exists.'
+if systemctl --user cat relaysynergy.service >/dev/null 2>&1; then fail 'RelaySynergy already installed.'; fi
 python3 - <<'PY'
 import socket
 with socket.socket() as sock:
@@ -51,15 +51,15 @@ WantedBy=default.target
 UNIT
 )
 rollback() {
-    systemctl --user disable --now viberelay.service || true
+    systemctl --user disable --now relaysynergy.service || true
     rm -f "$unit"
     systemctl --user daemon-reload
 }
 trap rollback EXIT
 systemctl --user daemon-reload
-systemctl --user enable --now viberelay.service
+systemctl --user enable --now relaysynergy.service
 for attempt in $(seq 1 30); do
-    if systemctl --user is-active --quiet viberelay.service &&
+    if systemctl --user is-active --quiet relaysynergy.service &&
        curl -q --noproxy '*' -fs --max-time 2 -H "Host: $host" http://127.0.0.1:8787/health |
          .venv/bin/python -I -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ready") is not True)' 2>/dev/null; then
         trap - EXIT
@@ -68,4 +68,4 @@ for attempt in $(seq 1 30); do
     fi
     sleep 1
 done
-fail 'Startup failed. See journalctl --user -u viberelay.service'
+fail 'Startup failed. See journalctl --user -u relaysynergy.service'

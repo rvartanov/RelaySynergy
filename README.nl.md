@@ -2,7 +2,7 @@
 
 [English](README.md) · [Productiechecklist](docs/production-readiness.md) · [Beveiliging](SECURITY.md)
 
-RelaySynergy is een privé-spraakstudio en MCP-brug voor één eigenaar. Kies los van elkaar de AI, spraakherkenning en stem. De GitHub-repo en de Linux-servicenaam behouden de naam VibeRelay. Dit is een releasekandidaat, niet een live productie-uitrol.
+RelaySynergy is een privé-spraakstudio en MCP-brug voor één eigenaar. Kies los van elkaar de AI, spraakherkenning en stem. Korte naam: RLS. De Linux-dienst heet `relaysynergy.service`. Dit is een releasekandidaat, niet een live productie-uitrol.
 
 - **Keten:** spraak → tekst → gekozen agent → spraak. Gebruik bijvoorbeeld Whisper en Piper lokaal, of een geselecteerde externe dienst.
 - **OpenAI Live:** realtime audio via de OpenAI API met de gekozen agent erachter. Dit is betaald API-gebruik en geen overname van een bestaande ChatGPT-oproep.

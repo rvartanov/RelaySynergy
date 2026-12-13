@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import FastAPI
@@ -39,6 +39,7 @@ class KeyTests(unittest.TestCase):
             patch.object(providers, "routes", deepcopy({"API": {"kind": "chat", "key": "CUSTOM_KEY"}})),
             patch.object(providers, "BUILTIN", {}),
             patch.object(providers, "BLOCKED_KEYS", set()),
+            patch.object(providers, "KEY_MODELS", {}),
         ):
             p.start()
             self.addCleanup(p.stop)
@@ -264,6 +265,47 @@ class KeyTests(unittest.TestCase):
         self.assertEqual(providers.routes["GPT"]["key"], "OPENAI_CHAT_KEY")
         self.post({"action": "remove", "name": "OPENAI_CHAT_KEY", "id": ident})
         self.assertNotIn("GPT", providers.routes)
+
+    def test_models_belong_to_each_key(self):
+        a = self.add("OPENAI_CHAT_KEY", "sk-a-" + "a" * 20, "A")
+        b = self.add("OPENAI_CHAT_KEY", "sk-b-" + "b" * 20, "B")
+        # Without a fetched list only the default model is accepted.
+        r = self.post({"action": "model", "name": "OPENAI_CHAT_KEY", "id": a, "field": "model", "model": "gpt-x"})
+        self.assertEqual(r.status_code, 400)
+        fetched = {"model": ["gpt-x", "gpt-y"]}
+        with patch.object(relay_keys, "fetch_models", AsyncMock(return_value=fetched)) as fetch:
+            self.assertEqual(self.post({"action": "models", "name": "OPENAI_CHAT_KEY", "id": a}).status_code, 200)
+        self.assertEqual(fetch.await_args.args, ("OPENAI_CHAT_KEY", "sk-a-" + "a" * 20))
+        self.assertEqual(self.post({"action": "model", "name": "OPENAI_CHAT_KEY", "id": a, "field": "model", "model": "gpt-x"}).status_code, 200)
+        self.assertNotEqual(providers.routes["GPT"]["model"], "gpt-x")  # key B is active
+        self.post({"action": "select", "name": "OPENAI_CHAT_KEY", "id": a})
+        self.assertEqual(providers.routes["GPT"]["model"], "gpt-x")
+        self.post({"action": "select", "name": "OPENAI_CHAT_KEY", "id": b})
+        self.assertNotEqual(providers.routes["GPT"]["model"], "gpt-x")
+        entry = self.entry("OPENAI_CHAT_KEY")
+        self.assertEqual(entry["items"][0]["catalog"], fetched)
+        self.assertEqual(entry["items"][0]["models"], {"model": "gpt-x"})
+
+    def test_voice_models_follow_active_voice_key(self):
+        ident = self.add("OPENAI_API_KEY")
+        with patch.object(relay_keys, "fetch_models", AsyncMock(return_value={"stt_model": ["whisper-1"], "realtime_model": ["gpt-rt"]})):
+            self.post({"action": "models", "name": "OPENAI_API_KEY", "id": ident})
+        self.post({"action": "model", "name": "OPENAI_API_KEY", "id": ident, "field": "realtime_model", "model": "gpt-rt"})
+        self.assertEqual(providers.key_model("OPENAI_API_KEY", "realtime_model", "x"), "gpt-rt")
+        self.assertEqual(self.post({"action": "model", "name": "OPENAI_API_KEY", "id": ident, "field": "model", "model": "gpt-rt"}).status_code, 404)
+
+    def test_model_list_error_never_echoes_provider_text(self):
+        ident = self.add("OPENAI_API_KEY")
+        with patch.object(relay_keys, "fetch_models", AsyncMock(side_effect=RuntimeError(FAKE))):
+            r = self.post({"action": "models", "name": "OPENAI_API_KEY", "id": ident})
+        self.assertEqual(r.status_code, 502)
+        self.assertNotIn(FAKE, r.text)
+
+    def test_model_kinds(self):
+        ids = ["gpt-4.1", "gpt-realtime", "gpt-4o-mini-transcribe", "whisper-1", "gpt-live-transcribe", "tts-1", "text-embedding-3", "o3"]
+        self.assertEqual([i for i in ids if relay_keys._kind(i, "chat")], ["gpt-4.1", "o3"])
+        self.assertEqual([i for i in ids if relay_keys._kind(i, "realtime")], ["gpt-realtime"])
+        self.assertEqual([i for i in ids if relay_keys._kind(i, "transcribe")], ["gpt-4o-mini-transcribe", "whisper-1"])
 
     def test_voice_key_never_makes_gpt_an_agent(self):
         self.add("OPENAI_API_KEY")

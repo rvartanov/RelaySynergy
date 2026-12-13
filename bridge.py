@@ -137,7 +137,7 @@ async def chain(ws, agent, stt, tts, lang, voice):
             r = await api(
                 "transcriptions",
                 files={"file": ("turn.wav", audio, "audio/wav")},
-                data={"model": rp.prefs.get("openai", "stt_model"), "language": lang},
+                data={"model": pr.key_model("OPENAI_API_KEY", "stt_model", "gpt-4o-mini-transcribe"), "language": lang},
             )
             text = r.json()["text"].strip()
         elif stt != "Whisper":
@@ -222,7 +222,7 @@ async def realtime(ws, agent, lang, voice):
     # Relay: force exactly one tool on the first response. Only the readback has tools disabled.
     seen_calls = set()
     async with connect(
-        "wss://api.openai.com/v1/realtime?" + urlencode({"model": rp.prefs.get("openai", "realtime_model")}),
+        "wss://api.openai.com/v1/realtime?" + urlencode({"model": pr.key_model("OPENAI_API_KEY", "realtime_model", env("OPENAI_REALTIME_MODEL", "gpt-realtime"))}),
         additional_headers={"Authorization": "Bearer " + key},
         max_size=8388608,
     ) as rt:

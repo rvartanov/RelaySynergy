@@ -73,37 +73,37 @@ class PrefsTests(unittest.TestCase):
         self.assertFalse(next(c for c in gpt["via"]["choices"] if c["value"] == "oauth")["available"])
 
     def test_choice_is_saved_privately_and_reloaded(self):
-        self.assertEqual(self.post(id="pref:openai", field="stt_model", value="gpt-4o-transcribe").status_code, 200)
+        self.assertEqual(self.post(id="pref:piper", field="speed", value="fast").status_code, 200)
         self.assertEqual(self.post(id="pref:muse", field="chat", value="Side").status_code, 200)
         self.assertEqual(providers.history, {})  # Muse context is not carried to another chat
         path = self.dir / "preferences.json"
         self.assertEqual(path.stat().st_mode & 0o077, 0)
         again = rp.Prefs()
         again.load(path)
-        self.assertEqual(again.get("openai", "stt_model"), "gpt-4o-transcribe")
+        self.assertEqual(again.get("piper", "speed"), "fast")
         self.assertEqual(again.get("muse", "chat"), "Side")
 
     def test_only_offered_values(self):
         for body in (
-            dict(id="pref:openai", field="stt_model", value="https://evil.example"),
-            dict(id="pref:openai", field="url", value="x"),
+            dict(id="pref:piper", field="speed", value="https://evil.example"),
+            dict(id="pref:piper", field="url", value="x"),
             dict(id="pref:nothing", field="model", value="x"),
             dict(id="pref:whisper", field="model", value="small", extra=1),
             dict(id="pref:whisper", field="model", value=["small"]),
             dict(id="pref:whisper", action="download", value="../x"),
             dict(id="pref:whisper", action="download", value=["small"]),
-            dict(id="pref:openai", action="download", value="small"),
+            dict(id="pref:piper", action="download", value="small"),
         ):
             self.assertEqual(self.post(**body).status_code, 400, body)
         self.assertFalse((self.dir / "preferences.json").exists())
 
     def test_stale_value_falls_back_to_default(self):
-        (self.dir / "preferences.json").write_text('{"muse": {"chat": "Gone"}, "openai": {"stt_model": "whisper-1"}}')
+        (self.dir / "preferences.json").write_text('{"muse": {"chat": "Gone"}, "piper": {"speed": "fast"}}')
         (self.dir / "preferences.json").chmod(0o600)
         fresh = rp.Prefs()
         fresh.load(self.dir / "preferences.json")
         self.assertEqual(fresh.get("muse", "chat"), "Main chat")
-        self.assertEqual(fresh.get("openai", "stt_model"), "whisper-1")
+        self.assertEqual(fresh.get("piper", "speed"), "fast")
 
     def test_whisper_sizes_follow_local_cache(self):
         snap = self.hf / "models--Systran--faster-whisper-small" / "snapshots" / "abc"

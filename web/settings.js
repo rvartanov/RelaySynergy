@@ -250,6 +250,35 @@ function optionBlocks(item, box) {
   }
 }
 
+const MODEL_KEYS = ["OPENAI_CHAT_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
+
+// Each key carries its own model choices; switching the active key switches them too.
+function keyModels(name, k, box) {
+  const fields = Object.keys(k.models || {});
+  if (!fields.length) return;
+  const names = { ...fieldNames(), model: "Model" };
+  const form = node("div", undefined, "choices models");
+  for (const field of fields) {
+    const label = node("label", names[field] || field), select = node("select");
+    const offered = [...new Set([k.models[field], ...(k.catalog?.[field] || [])])];
+    for (const m of offered) select.add(new Option(m, m, false, m === k.models[field]));
+    select.disabled = keys.demo || !k.readable;
+    select.onchange = () => load({ keys: { action: "model", name, id: k.id, field, model: select.value } },
+      t("Model saved for this key.", "Model opgeslagen voor deze sleutel."));
+    label.append(select);
+    form.append(label);
+  }
+  if (!keys.demo && k.readable) {
+    const refresh = node("button", t("Fetch models", "Modellen ophalen"), "quiet");
+    refresh.type = "button";
+    refresh.onclick = () => load({ keys: { action: "models", name, id: k.id } },
+      t("Model list updated.", "Modellenlijst bijgewerkt."));
+    form.append(refresh);
+  }
+  box.append(form);
+  if (k.fetched) box.append(node("p", t("Models fetched ", "Modellen opgehaald ") + when(k.fetched), "meta"));
+}
+
 function keyBlock(name, item, box) {
   const entry = keys?.names.find((e) => e.name === name);
   if (!entry) return;
@@ -309,6 +338,7 @@ function keyBlock(name, item, box) {
       row.append(tools);
     }
     set.append(row);
+    keyModels(name, k, set);
   });
   if (entry.server) {
     const row = node("div", undefined, "key"), pick = node("label", undefined, "pick");
@@ -447,6 +477,7 @@ async function send(url, body) {
     body: JSON.stringify(body),
   });
   if (!response.ok) throw response;
+  return response.json();
 }
 
 async function load(change, done) {
@@ -456,10 +487,16 @@ async function load(change, done) {
   $("notice").dataset.error = "false";
   $("notice").textContent = t("Loading…", "Laden…");
   try {
-    if (change?.keys) await send("/api/keys", change.keys);
+    if (change?.keys) {
+      const result = await send("/api/keys", change.keys);
+      // A new key: ask its provider right away which models it may use (best effort).
+      if (change.keys.action === "add" && MODEL_KEYS.includes(change.keys.name))
+        await send("/api/keys", { action: "models", name: change.keys.name, id: result.id }).catch(() => {});
+    }
     if (change?.settings) await send("/api/settings", change.settings);
     if (!languageLoaded) {
-      const saved = (await (await fetch("/info", { cache: "no-store" })).json())?.studio?.ui;
+      const saved = await fetch("/info", { cache: "no-store" })
+        .then((r) => r.json()).then((info) => info?.studio?.ui).catch(() => null);
       if (saved) dutch = saved === "nl";
       languageLoaded = true;
     }
@@ -480,7 +517,9 @@ async function load(change, done) {
       $("notice").dataset.error = "false";
       $("notice").replaceChildren(node("a", t("Sign in to manage services", "Log in om diensten te beheren")));
       $("notice").firstChild.href = "/";
-    } else if (change?.keys && e.status === 400) {
+    } else if (e.status === 502) {
+      $("notice").textContent = t("The provider did not return a model list. Check the key and try again.", "De dienst gaf geen modellenlijst. Controleer de sleutel en probeer opnieuw.");
+    } else if (change?.keys?.action === "add" && e.status === 400) {
       $("notice").textContent = change.keys.name === "MUSE_MCP_SECRET"
         ? t("Not saved. The muse-mcp secret has at least 32 characters, without spaces.", "Niet opgeslagen. Het muse-mcp-geheim heeft minstens 32 tekens, zonder spaties.")
         : t("Not saved. Paste the key without spaces or line breaks.", "Niet opgeslagen. Plak de sleutel zonder spaties of regeleinden.");

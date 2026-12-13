@@ -147,7 +147,7 @@ app.include_router(auth.router)
 key_store = relay_keys.KeyStore(
     lambda: app.state.auth.db.parent / "keys.json", lambda: app.state.auth.subcipher(b"relaysynergy-keys")
 )
-server_keys = {n: b.env(n) for n in relay_keys.names() if b.env(n)}
+key_store.server = {n: b.env(n) for n in relay_keys.names() if b.env(n)}
 try:
     key_store.apply()
 except (OSError, ValueError) as exc:
@@ -156,9 +156,7 @@ app.include_router(
     relay_keys.keys_router(
         origin=origin,
         owner=lambda req: req.app.state.auth.phase(req) == "active",
-        confirm=auth.confirm_code,
         store=key_store,
-        server_values=server_keys,
     )
 )
 app.include_router(

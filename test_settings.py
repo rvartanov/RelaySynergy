@@ -129,11 +129,12 @@ class SettingsTests(unittest.TestCase):
             "hidden-1",
             "hidden-2",
             "do-not-export",
-            "ALT_SECRET",
-            "FIRST_SECRET",
             "MCP_APP",
         ):
             self.assertNotIn(value, response.text)
+        # Key names (never values) are shown to the owner so keys can be added per service.
+        self.assertEqual(self.item("API")["env"], ["FIRST_SECRET", "ALT_SECRET", "UNSET_SECRET"])
+        self.assertEqual(item["env"], [])  # OAuth routes take no key
         self.assertEqual(self.write(id=item["id"], action="forget").status_code, 200)
         self.assertNotIn("Calendar", providers.tokens)
         self.assertEqual(self.item("Calendar")["status"], "authorize")

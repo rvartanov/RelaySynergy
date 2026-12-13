@@ -1,12 +1,14 @@
 """Owner-managed service keys, encrypted at rest.
 
-The owner enters a key once in Settings; it is stored AES-GCM encrypted with
-the same private auth.key that protects the sign-in seed, bound to its name,
-and never sent back to the browser. Saving or removing a key needs a fresh
-authenticator code. Values only ever reach this process's environment.
+The owner adds one or more keys per key name (for example two OpenAI keys) in
+Settings, under the service that uses them, and picks the active one. Keys are
+stored AES-GCM encrypted with a subkey of the private auth.key that protects the
+sign-in seed, each bound to its key name and id. Only the signed-in owner can
+read them back. The active value reaches this process's environment only.
 """
 
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -31,8 +33,12 @@ FIXED = (
     "MUSE_MCP_SECRET",
 )
 VALUE = re.compile(r"[\x21-\x7e]{8,4096}")
+LABEL = re.compile(r"[^\x00-\x1f\x7f]{0,60}")
+ID = re.compile(r"[0-9a-f]{16}")
 LIMIT = 262144
+MAX_PER_NAME = 10
 NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,127}")
+SERVER = "server"
 log = logging.getLogger("uvicorn.error")
 
 
@@ -59,19 +65,37 @@ def names():
     return found
 
 
-def _aad(name):
-    return b"relaysynergy-key:" + name.encode()
+def _aad(name, ident=None):
+    base = b"relaysynergy-key:" + name.encode()
+    return base if ident is None else base + b":" + ident.encode()
+
+
+def _migrate(data):
+    """Version 1 stored one key per name; keep it as that name's active key."""
+    if data.get("v") == 2:
+        return data
+    out = {"v": 2, "names": {}}
+    for name, item in data.items():
+        if not isinstance(item, dict) or not isinstance(item.get("v"), str):
+            continue
+        # Stable across reads, so the listed id still matches on the next request.
+        ident = hashlib.sha256(b"relaysynergy-legacy:" + name.encode()).hexdigest()[:16]
+        out["names"][name] = {
+            "items": [{"id": ident, "label": "", "at": item.get("at"), "v": item["v"], "legacy": True}],
+            "active": ident,
+        }
+    return out
 
 
 class KeyStore:
     def __init__(self, path, cipher):
         self._path = path if callable(path) else (lambda: Path(path))
         self.cipher = cipher  # callable returning an AESGCM instance
-        self.source = {}  # name -> "app" when set from Settings
+        self.server = {}  # name -> value from the server's own configuration
 
     @property
     def unreadable(self):
-        """Stored but cannot be decrypted (e.g. auth.key replaced); never fall back."""
+        """Active key stored but cannot be decrypted; never fall back."""
         return pr.BLOCKED_KEYS
 
     @property
@@ -85,12 +109,15 @@ class KeyStore:
 
     def _read(self):
         if not self.path.exists():
-            return {}
+            return {"v": 2, "names": {}}
         self._private()
         if self.path.stat().st_mode & 0o077 or self.path.stat().st_size > LIMIT:
             raise ValueError("Invalid key storage")
         data = json.loads(self.path.read_bytes())
         if not isinstance(data, dict):
+            raise ValueError("Invalid key storage")
+        data = _migrate(data)
+        if not isinstance(data.get("names"), dict):
             raise ValueError("Invalid key storage")
         return data
 
@@ -117,22 +144,76 @@ class KeyStore:
         finally:
             os.close(folder)
 
-    def entries(self):
-        return {
-            name: item.get("at")
-            for name, item in self._read().items()
-            if isinstance(item, dict)
-        }
+    def _open(self, cipher, name, item):
+        raw = base64.b64decode(item["v"], validate=True)
+        aad = _aad(name) if item.get("legacy") else _aad(name, item["id"])
+        return cipher.decrypt(raw[:12], raw[12:], aad).decode()
+
+    @staticmethod
+    def _items(entry):
+        items = entry.get("items") if isinstance(entry, dict) else None
+        return [i for i in items if isinstance(i, dict) and isinstance(i.get("id"), str)] if isinstance(items, list) else []
+
+    def _active(self, name, entry):
+        """The chosen key id, SERVER, or None. Default: newest app key, else server."""
+        items = self._items(entry)
+        chosen = entry.get("active") if isinstance(entry, dict) else None
+        if chosen == SERVER:
+            # An explicit choice that can no longer be honoured switches the name off.
+            return SERVER if self.server.get(name) else None
+        if any(i["id"] == chosen for i in items):
+            return chosen
+        if items:
+            return items[-1]["id"]
+        return SERVER if self.server.get(name) else None
+
+    def listing(self):
+        """Every manageable name with its keys, values readable for the owner."""
+        data = self._read()
+        try:
+            cipher = self.cipher()
+        except (OSError, ValueError, TypeError):
+            cipher = None
+        stored = data["names"]
+        out = []
+        for name in [*names(), *(n for n in stored if n not in names())]:
+            entry = stored.get(name, {})
+            items = []
+            for item in self._items(entry):
+                try:
+                    value = self._open(cipher, name, item) if cipher else None
+                except (KeyError, ValueError, InvalidTag, TypeError):
+                    value = None
+                items.append(
+                    {
+                        "id": item["id"],
+                        "label": item.get("label") or "",
+                        "at": item.get("at"),
+                        "value": value,
+                        "readable": value is not None,
+                    }
+                )
+            out.append(
+                {
+                    "name": name,
+                    "items": items,
+                    "server": bool(self.server.get(name)),
+                    "active": self._active(name, entry),
+                    "blocked": name in self.unreadable,
+                    "stale": name not in names(),
+                }
+            )
+        return out
 
     def apply(self):
-        """Load stored keys into the environment; stored keys win over .env.
+        """Put each name's active key into the environment; app keys win over .env.
 
         If the store itself cannot be read, every manageable key is switched off
         rather than silently falling back to other credentials.
         """
         try:
             cipher = self.cipher()
-            stored = self._read()
+            stored = self._read()["names"]
         except (OSError, ValueError, TypeError):
             if not self.path.exists():
                 self._changed()
@@ -142,63 +223,105 @@ class KeyStore:
                 self.unreadable.add(name)
             self._changed()
             raise
-        for name, item in stored.items():
-            if name not in names() or not isinstance(item, dict):
-                continue
-            try:
-                raw = base64.b64decode(item["v"], validate=True)
-                value = cipher.decrypt(raw[:12], raw[12:], _aad(name)).decode()
-            except (KeyError, ValueError, InvalidTag, TypeError):
-                # Never fall back silently to another credential: switch the name
-                # off until the owner enters it again or removes it.
-                log.warning("ts=%d action=key-load target=%s outcome=unreadable", time.time(), name)
-                os.environ.pop(name, None)
-                self.unreadable.add(name)
-                continue
-            os.environ[name] = value
-            self.source[name] = "app"
+        for name in names():
+            self._load(cipher, name, stored.get(name, {}))
         self._changed()
+
+    def _load(self, cipher, name, entry):
+        self.unreadable.discard(name)
+        active = self._active(name, entry)
+        if active is None:
+            os.environ.pop(name, None)
+            return
+        if active == SERVER:
+            os.environ[name] = self.server[name]
+            return
+        item = next(i for i in self._items(entry) if i["id"] == active)
+        try:
+            os.environ[name] = self._open(cipher, name, item)
+        except (KeyError, ValueError, InvalidTag, TypeError):
+            # Never fall back silently to another credential: switch the name
+            # off until the owner picks another key or enters it again.
+            log.warning("ts=%d action=key-load target=%s outcome=unreadable", time.time(), name)
+            os.environ.pop(name, None)
+            self.unreadable.add(name)
 
     def _changed(self):
         b.key = os.getenv("OPENAI_API_KEY")
         pr.refresh_builtin()
 
-    def set(self, name, value):
+    def _update(self, name, change):
+        cipher = self.cipher()  # before writing, so a failure leaves nothing half-done
         data = self._read()
-        nonce = secrets.token_bytes(12)
-        sealed = nonce + self.cipher().encrypt(nonce, value.encode(), _aad(name))
-        data[name] = {"v": base64.b64encode(sealed).decode(), "at": int(time.time())}
+        entry = data["names"].get(name)
+        if not isinstance(entry, dict):
+            entry = data["names"][name] = {"items": [], "active": None}
+        entry["items"] = self._items(entry)
+        change(entry)
+        if not entry["items"] and entry.get("active") != SERVER:
+            data["names"].pop(name)
         self._write(data)
-        os.environ[name] = value
-        self.source[name] = "app"
-        self.unreadable.discard(name)
+        if name in names():  # a name no service uses never reaches the environment
+            self._load(cipher, name, data["names"].get(name, {}))
         self._changed()
+
+    def add(self, name, value, label=""):
+        cipher = self.cipher()
+        ident = secrets.token_hex(8)
+        nonce = secrets.token_bytes(12)
+        sealed = nonce + cipher.encrypt(nonce, value.encode(), _aad(name, ident))
+
+        def change(entry):
+            if len(entry["items"]) >= MAX_PER_NAME:
+                raise ValueError("Key storage would become too large")
+            entry["items"].append(
+                {"id": ident, "label": label, "at": int(time.time()), "v": base64.b64encode(sealed).decode()}
+            )
+            entry["active"] = ident
+
+        self._update(name, change)
+        return ident
+
+    def select(self, name, ident):
+        def change(entry):
+            if ident == SERVER:
+                if not self.server.get(name):
+                    raise LookupError
+            elif not any(i["id"] == ident for i in entry["items"]):
+                raise LookupError
+            entry["active"] = ident
+
+        self._update(name, change)
+
+    def relabel(self, name, ident, label):
+        def change(entry):
+            item = next((i for i in entry["items"] if i["id"] == ident), None)
+            if item is None:
+                raise LookupError
+            item["label"] = label
+
+        self._update(name, change)
+
+    def remove(self, name, ident):
+        def change(entry):
+            before = len(entry["items"])
+            entry["items"] = [i for i in entry["items"] if i["id"] != ident]
+            if len(entry["items"]) == before:
+                raise LookupError
+            if entry.get("active") == ident:
+                entry["active"] = None  # falls back to the newest key, then the server
+
+        self._update(name, change)
 
     def stored_names(self):
         try:
-            return set(self._read())
+            return set(self._read()["names"])
         except (OSError, ValueError):
             return set()
 
-    def remove(self, name, fallback=None):
-        data = self._read()
-        data.pop(name, None)
-        self._write(data)
-        self.source.pop(name, None)
-        self.unreadable.discard(name)
-        if fallback is None:
-            os.environ.pop(name, None)
-        else:
-            os.environ[name] = fallback
-        self._changed()
 
-
-def keys_router(*, origin, owner, confirm, store, server_values):
-    """'owner' checks an active session; 'confirm(req, code)' verifies a fresh code.
-
-    'server_values' maps names to values that came from the server's own
-    configuration at start-up, so removing an app key falls back to them.
-    """
+def keys_router(*, origin, owner, store):
+    """'owner' checks an active session. Values are only returned to the owner."""
     router = APIRouter()
 
     def check(req):
@@ -214,19 +337,17 @@ def keys_router(*, origin, owner, confirm, store, server_values):
     async def listing(req: Request):
         check(req)
         try:
-            stored = store.entries()
+            items = store.listing()
         except (OSError, ValueError):
             raise HTTPException(503, "Key storage unavailable")
-        items = []
-        for name in names():
-            if name in store.unreadable:
-                source = "unreadable"
-            elif name in stored:
-                source = "app"
-            else:
-                source = "server" if server_values.get(name) else None
-            items.append({"name": name, "source": source, "updated": stored.get(name)})
-        return JSONResponse({"demo": b.demo, "keys": items}, headers={"Cache-Control": "no-store"})
+        if b.demo:
+            for entry in items:
+                for item in entry["items"]:
+                    item["value"] = None  # "readable" stays, so demo does not look broken
+        return JSONResponse(
+            {"demo": b.demo, "names": items},
+            headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
+        )
 
     @router.post("/api/keys")
     async def change(req: Request):
@@ -242,37 +363,62 @@ def keys_router(*, origin, owner, confirm, store, server_values):
             body = json.loads(buf)
         except (ValueError, RecursionError):
             raise HTTPException(400)
-        if not isinstance(body, dict) or set(body) - {"name", "value", "code"}:
+        fields = {
+            "add": {"action", "name", "value", "label"},
+            "select": {"action", "name", "id"},
+            "label": {"action", "name", "id", "label"},
+            "remove": {"action", "name", "id"},
+        }
+        if not isinstance(body, dict) or body.get("action") not in fields:
             raise HTTPException(400)
-        name, value, code = body.get("name"), body.get("value"), body.get("code")
-        if not isinstance(name, str) or not (value is None or isinstance(value, str)):
+        action = body["action"]
+        if set(body) - fields[action] or not isinstance(body.get("name"), str):
             raise HTTPException(400)
-        if name not in names() and not (value is None and name in store.stored_names()):
+        name = body["name"]
+        known = name in names()
+        if not known and not (action == "remove" and name in store.stored_names()):
             raise HTTPException(400)
-        if value is not None and not VALUE.fullmatch(value):
-            raise HTTPException(400, "Paste the key without spaces or line breaks.")
-        if value is not None and name == "MUSE_MCP_SECRET" and len(value) < 32:
-            raise HTTPException(400, "The muse-mcp secret has at least 32 characters.")
-        confirm(req, code)
+        label = body.get("label", "")
+        if not isinstance(label, str) or not LABEL.fullmatch(label):
+            raise HTTPException(400, "Use a shorter name, without line breaks.")
+        label = label.strip()
+        ident = body.get("id")
+        if action != "add" and not (
+            isinstance(ident, str) and (ID.fullmatch(ident) or (action == "select" and ident == SERVER))
+        ):
+            raise HTTPException(400)
         try:
-            if value is None:
-                store.remove(name, server_values.get(name))
+            if action == "add":
+                value = body.get("value")
+                if not isinstance(value, str) or not VALUE.fullmatch(value.strip()):
+                    raise HTTPException(400, "Paste the key without spaces or line breaks.")
+                value = value.strip()
+                if name == "MUSE_MCP_SECRET" and len(value) < 32:
+                    raise HTTPException(400, "The muse-mcp secret has at least 32 characters.")
+                ident = store.add(name, value, label)
+            elif action == "select":
+                store.select(name, ident)
+            elif action == "label":
+                store.relabel(name, ident, label)
             else:
-                store.set(name, value)
+                store.remove(name, ident)
+        except LookupError:
+            raise HTTPException(404)
         except ValueError as exc:
             if "too large" in str(exc):
                 raise HTTPException(413, "Key storage is full.")
             raise HTTPException(503, "Unable to write private key storage")
         except OSError:
             raise HTTPException(503, "Unable to write private key storage")
-        # Do not reuse chat context that may have been built with another credential.
-        pr.history.clear()
+        if action != "label":
+            # Do not reuse chat context that may have been built with another credential.
+            pr.history.clear()
         log.info(
-            "ts=%d actor=owner action=%s target=key:%s outcome=ok",
+            "ts=%d actor=owner action=key-%s target=key:%s outcome=ok",
             time.time(),
-            "key-remove" if value is None else "key-set",
+            action,
             name,
         )
-        return {"ok": True}
+        return {"ok": True, "id": ident}
 
     return router

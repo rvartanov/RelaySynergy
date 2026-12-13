@@ -11,7 +11,9 @@ const group = {
   chat: "agents", anthropic: "agents", audio: "speech", stt: "speech",
   tts: "speech", eleven: "speech", inbound: "tools", mcp: "tools", identity: "tools",
 };
-let active = "all", data, keys, busy = false;
+const TODO = ["missing", "key", "client", "authorize", "renew", "unverified"];
+let data, keys, busy = false, opened = null;
+const shown = new Set();
 
 function node(tag, label, cls) {
   const el = document.createElement(tag);
@@ -20,41 +22,46 @@ function node(tag, label, cls) {
   return el;
 }
 
+const two = (n) => String(n).padStart(2, "0");
+function when(seconds) {
+  const d = new Date(seconds * 1000);
+  return `${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
 function status(item) {
   return {
     missing: t("Setup needed", "Nog instellen"),
-    configured: t("Configured", "Ingesteld"),
+    configured: t("Ready", "Klaar"),
     unverified: t("Pairing not verified", "Koppeling niet getest"),
     installed: t("Package installed", "Pakket geïnstalleerd"),
     device: window.speechSynthesis ? t("Browser supported", "Browser ondersteund") : t("Unavailable", "Niet beschikbaar"),
     authorize: t("Sign in", "Inloggen"),
     renew: t("Reconnect", "Opnieuw koppelen"),
-    token: t("OAuth token present", "OAuth-token aanwezig"),
-    key: t("Server key missing", "Serversleutel ontbreekt"),
+    token: t("Signed in", "Ingelogd"),
+    key: t("Key missing", "Sleutel ontbreekt"),
     client: t("OAuth not enabled", "OAuth niet actief"),
   }[item.status];
 }
 
 function explanation(item) {
   const setup = {
-    musemcp: t("Muse through the muse-mcp service on this server. Add its secret under Keys if it is missing.",
-      "Muse via de muse-mcp-dienst op deze server. Ontbreekt het geheim, vul het dan in bij Sleutels."),
+    musemcp: t("Muse through the muse-mcp service on this server. Its secret is below.",
+      "Muse via de muse-mcp-dienst op deze server. Het geheim staat hieronder."),
     muse: t("Install Muse Gadget SDK and pair on the server. Check pairing with musegadget doctor.",
       "Installeer Muse Gadget SDK en koppel op de server. Controleer met musegadget doctor."),
     native: t("Requires a paired Python SDK, MUSE_VM_ID and voice admission from Muse.",
       "Vereist de gekoppelde Python-SDK, MUSE_VM_ID en spraaktoegang van Muse."),
-    gpt: t("Set OPENAI_API_KEY on the server for GPT chat. API usage is billed separately.",
-      "Stel OPENAI_API_KEY op de server in voor GPT-chat. API-gebruik kost apart geld."),
-    claude: t("Set ANTHROPIC_API_KEY and optionally CLAUDE_MODEL. Separate from Claude.ai chats.",
-      "Stel ANTHROPIC_API_KEY en eventueel CLAUDE_MODEL in. Staat los van Claude.ai-chats."),
-    hermes: t("Set HERMES_URL to the chat endpoint on the server. Add HERMES_KEY if required.",
-      "Stel op de server HERMES_URL in voor chat. Voeg zo nodig HERMES_KEY toe."),
-    audio: t("Transcription, voices and Realtime use OPENAI_API_KEY. Separate API billing applies.",
-      "Transcriptie, stemmen en Realtime gebruiken OPENAI_API_KEY. Hiervoor betaal je apart."),
+    gpt: t("Add an OpenAI API key below to chat with GPT. API usage is billed separately.",
+      "Voeg hieronder een OpenAI API-sleutel toe om met GPT te chatten. API-gebruik kost apart geld."),
+    claude: t("Add an Anthropic API key below. Separate from Claude.ai chats.",
+      "Voeg hieronder een Anthropic API-sleutel toe. Staat los van Claude.ai-chats."),
+    hermes: t("Hermes also needs HERMES_URL on the server. Add a key below if it asks for one.",
+      "Hermes heeft ook HERMES_URL op de server nodig. Voeg hieronder een sleutel toe als die erom vraagt."),
+    audio: t("Transcription, voices and Realtime use the OpenAI API key. Separate API billing applies.",
+      "Transcriptie, stemmen en Realtime gebruiken de OpenAI API-sleutel. Hiervoor betaal je apart."),
     whisper: t("Local recognition with faster-whisper. WHISPER_MODEL may download on first use.",
       "Lokale herkenning met faster-whisper. Eerste gebruik kan WHISPER_MODEL downloaden."),
-    piper: t("Local speech requires Piper, FFmpeg and PIPER_VOICES with model and JSON files. Voices: ",
-      "Lokale spraak vereist Piper, FFmpeg en PIPER_VOICES met model- en JSON-bestanden. Stemmen: ") + item.count,
+    piper: t("Local speech with Piper. Voices installed: ", "Lokale spraak met Piper. Geïnstalleerde stemmen: ") + item.count,
     device: t("Playback uses a local voice for the selected language. Without a match, text only.",
       "Afspelen gebruikt een lokale stem in de gekozen taal. Zonder passende stem krijg je alleen tekst."),
     inbound: t("For trusted clients at /mcp/. Set MCP_TOKEN_SHA256 on the server. Not an OAuth gateway.",
@@ -64,230 +71,319 @@ function explanation(item) {
   };
   if (item.setup !== "provider") return setup[item.setup];
   if (item.status === "client")
-    return t("Check demo mode, OAuth registration and client credentials on the server.",
-      "Controleer demomodus, OAuth-registratie en clientgegevens op de server.");
-  if (item.status === "key")
-    return t("Set the operator-defined environment variable or select an available server key.",
-      "Stel de vastgelegde omgevingsvariabele in of kies een beschikbare serversleutel.");
+    return t("Sign-in with this service needs OAuth client details on the server.",
+      "Inloggen bij deze dienst vraagt OAuth-clientgegevens op de server.");
   if (item.oauth)
-    return t("Sign in with this provider. Sign-out or a server restart clears the local token.",
-      "Log bij deze dienst in. Uitloggen of herstarten van de server wist het lokale token.");
+    return t("Sign in with this service. Signing out or a server restart clears the local token.",
+      "Log in bij deze dienst. Uitloggen of herstarten van de server wist het lokale token.");
   return {
     mcp: t("Outgoing MCP: one server-approved tool.", "Uitgaande MCP: één vooraf toegestane tool."),
-    chat: t("Chat Completions · Messages go to the selected service.", "Chat Completions · Berichten gaan naar de gekozen dienst."),
-    anthropic: t("Anthropic Messages · Separate from Claude.ai history.", "Anthropic Messages · Los van je Claude.ai-geschiedenis."),
+    chat: t("Messages go to this service.", "Berichten gaan naar deze dienst."),
+    anthropic: t("Separate from your Claude.ai history.", "Los van je Claude.ai-geschiedenis."),
     stt: t("Speech to text · Receives audio.", "Spraak naar tekst · Ontvangt audio."),
     tts: t("Text to speech · Receives replies.", "Tekst naar spraak · Ontvangt antwoorden."),
-    eleven: t("ElevenLabs · Receives replies. Requires PCM output.", "ElevenLabs · Ontvangt antwoorden. Vereist PCM-uitvoer."),
+    eleven: t("ElevenLabs · Receives replies.", "ElevenLabs · Ontvangt antwoorden."),
   }[item.kind];
 }
 
-function selector(box, label) {
-  const el = node("label", label), input = node("select");
-  el.append(input);
-  box.append(el);
-  return input;
-}
-
-function choices(item, card) {
-  const box = node("form", undefined, "choices");
-  let model, key;
-  if (item.models.length > 1) {
-    model = selector(box, "Model");
-    for (const name of item.models) model.add(new Option(name, name, false, name === item.model));
-  }
-  if (item.keys.length > 1) {
-    key = selector(box, t("Server key", "Serversleutel"));
-    for (const k of item.keys) {
-      const label = (k.index ? t("Key ", "Sleutel ") + (k.index + 1) : t("Default", "Standaard")) +
-        (!k.available ? t(" (missing)", " (ontbreekt)") : "");
-      const option = new Option(label, k.index, false, k.selected);
-      option.disabled = !k.available;
-      key.add(option);
-    }
-  }
-  if (!model && !key) return;
-  const save = node("button", t("Apply", "Toepassen"));
-  const changes = () => {
-    const body = {};
-    if (model && model.value !== item.model) body.model = model.value;
-    if (key && !item.keys[Number(key.value)]?.selected) body.key = Number(key.value);
-    return body;
-  };
-  save.disabled = true;
-  box.onchange = () => { save.disabled = !Object.keys(changes()).length; };
-  box.onsubmit = (e) => {
-    e.preventDefault();
-    if (!save.disabled && confirm(t("Apply these choices and clear the local chat context for this service?",
-      "Keuzes toepassen en de lokale chatcontext voor deze dienst wissen?")))
-      load({ id: item.id, ...changes() });
-  };
-  box.append(save);
-  card.append(box);
-}
-
-function card(item) {
-  const el = node("article"), top = node("div", undefined, "head");
-  const needsSetup = ["missing", "key", "client", "authorize", "renew", "unverified"].includes(item.status);
-  top.append(node("h3", item.label), node("span", status(item), needsSetup ? "status todo" : "status"));
-  el.append(top, node("p", explanation(item)));
-  if (item.model && (data.demo || item.models.length < 2)) el.append(node("p", "Model · " + item.model, "meta"));
-  if (data.demo || !item.id) return el;
-  choices(item, el);
-  if (item.oauth && /^route[0-9]+$/.test(item.oauth)) {
-    const links = node("div", undefined, "links");
-    const link = node("a", item.forget ? t("Reconnect", "Opnieuw koppelen") : t("Connect", "Koppelen"), "connect");
-    link.href = "/connect/" + item.oauth;
-    links.append(link);
-    if (item.forget) {
-      const forget = node("button", t("Disconnect locally", "Lokaal loskoppelen"), "forget");
-      forget.onclick = () => {
-        if (confirm(t("Forget the token for all sessions? Access at the provider is not revoked.",
-          "Token voor alle sessies vergeten? Toegang bij de dienst blijft bestaan.")))
-          load({ id: item.id, action: "forget" });
-      };
-      links.append(forget);
-    }
-    el.append(links);
-  }
-  return el;
-}
-
-const keyLabels = {
+const keyTitles = {
   OPENAI_API_KEY: "OpenAI API", ANTHROPIC_API_KEY: "Anthropic API", ELEVENLABS_KEY: "ElevenLabs",
   HERMES_KEY: "Hermes", MUSE_MCP_SECRET: "muse-mcp",
 };
+const keyName = (k, i) => k.label || t("Key ", "Sleutel ") + (i + 1);
 
-function keySection() {
-  const section = node("section"), list = node("div", undefined, "cards");
-  section.append(node("h2", t("Keys", "Sleutels")));
-  section.append(node("p", t(
-    "Keys are stored encrypted on this server and never shown again. Saving or removing one asks for a new code from your authenticator app.",
-    "Sleutels worden versleuteld op deze server bewaard en nooit meer getoond. Opslaan of verwijderen vraagt een nieuwe code uit je authenticator-app."), "meta"));
-  for (const k of keys.keys) {
-    const el = node("article"), top = node("div", undefined, "head");
-    const state = k.source === "unreadable" ? t("Unreadable, enter again", "Onleesbaar, opnieuw invullen")
-      : k.source === "app" ? t("Saved in app", "Opgeslagen in app")
-      : k.source === "server" ? t("Set on server", "Ingesteld op server") : t("Not set", "Niet ingesteld");
-    top.append(node("h3", keyLabels[k.name] || k.name), node("span", state, k.source && k.source !== "unreadable" ? "status" : "status todo"));
-    el.append(top, node("p", k.name, "meta"));
-    if (k.updated) el.append(node("p", t("Changed ", "Gewijzigd ") + new Date(k.updated * 1000).toLocaleString(dutch ? "nl-NL" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }), "meta"));
-    if (!keys.demo) {
-      const form = node("form", undefined, "choices");
-      const valueLabel = node("label", t("New key", "Nieuwe sleutel")), value = node("input");
-      value.type = "password"; value.autocomplete = "off"; value.spellcheck = false; value.maxLength = 4096;
-      valueLabel.append(value);
-      const codeLabel = node("label", t("Code", "Code")), code = node("input");
-      code.inputMode = "numeric"; code.autocomplete = "one-time-code"; code.pattern = "[0-9]{6}"; code.maxLength = 6; code.required = true;
-      codeLabel.append(code);
-      const save = node("button", t("Save", "Opslaan"));
-      form.append(valueLabel, codeLabel, save);
-      form.onsubmit = (e) => {
-        e.preventDefault();
-        if (!value.value) return;
-        const body = { name: k.name, value: value.value.trim(), code: code.value };
-        value.value = "";
-        load(null, body);
-      };
-      el.append(form);
-      if (k.source === "app" || k.source === "unreadable") {
-        const remove = node("button", t("Remove from app", "Uit app verwijderen"), "forget");
-        remove.onclick = () => {
-          const c = prompt(t("Code from your authenticator app to remove this key:", "Code uit je authenticator-app om deze sleutel te verwijderen:"));
-          if (c) load(null, { name: k.name, value: null, code: c.trim() });
-        };
-        el.append(remove);
-      }
-    }
-    list.append(el);
+function activeLabel(name) {
+  const entry = keys?.names.find((e) => e.name === name);
+  if (!entry || entry.blocked || !entry.active) return null;
+  if (entry.active === "server") return t("server key", "serversleutel");
+  const i = entry.items.findIndex((k) => k.id === entry.active);
+  return i < 0 ? null : keyName(entry.items[i], i);
+}
+
+function summaryLine(item) {
+  const parts = [];
+  if (item.model) parts.push(item.model);
+  for (const name of item.env) {
+    const label = activeLabel(name);
+    if (label) parts.push(label);
   }
-  section.append(list);
-  return section;
+  return parts.join(" · ");
+}
+
+function choices(item, box) {
+  const form = node("form", undefined, "choices");
+  let model, slot;
+  const select = (label) => {
+    const el = node("label", label), input = node("select");
+    el.append(input);
+    form.append(el);
+    return input;
+  };
+  if (item.models.length > 1) {
+    model = select("Model");
+    for (const name of item.models) model.add(new Option(name, name, false, name === item.model));
+  }
+  if (item.slots.length > 1) {
+    slot = select(t("Key name", "Sleutelnaam"));
+    for (const k of item.slots) {
+      const option = new Option(item.env[k.index] || String(k.index + 1), k.index, false, k.selected);
+      if (!k.available) {
+        option.disabled = true;
+        option.text += t(" (no key yet)", " (nog geen sleutel)");
+      }
+      slot.add(option);
+    }
+  }
+  if (!model && !slot) return;
+  const save = node("button", t("Save", "Opslaan"));
+  const changes = () => {
+    const body = {};
+    if (model && model.value !== item.model) body.model = model.value;
+    if (slot && !item.slots[Number(slot.value)]?.selected) body.key = Number(slot.value);
+    return body;
+  };
+  save.disabled = true;
+  form.onchange = () => { save.disabled = !Object.keys(changes()).length; };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (!save.disabled) load({ settings: { id: item.id, ...changes() } },
+      t("Saved. Earlier chat context for this service was cleared.", "Opgeslagen. De eerdere chatcontext van deze dienst is gewist."));
+  };
+  form.append(save);
+  box.append(form);
+}
+
+function keyBlock(name, item, box) {
+  const entry = keys?.names.find((e) => e.name === name);
+  if (!entry) return;
+  const set = node("fieldset", undefined, "keys");
+  set.append(node("legend", (keyTitles[name] || name) + " · " + t("keys", "sleutels")));
+  const users = data.services.filter((s) => s !== item && s.env.includes(name)).map((s) => s.label);
+  if (users.length) set.append(node("p", t("Also used by: ", "Ook gebruikt door: ") + users.join(", "), "meta"));
+  if (entry.blocked)
+    set.append(node("p", t("The active key cannot be read. Pick another one or add it again.",
+      "De actieve sleutel is onleesbaar. Kies een andere of voeg hem opnieuw toe."), "warn"));
+  const radio = (id, disabled) => {
+    const input = node("input");
+    input.type = "radio";
+    input.name = "active-" + itemId(item) + "-" + name;
+    input.value = id;
+    input.checked = entry.active === id;
+    input.disabled = disabled || keys.demo;
+    input.onchange = () => load({ keys: { action: "select", name, id } },
+      t("Active key changed. Earlier chat context was cleared.", "Actieve sleutel gewijzigd. Eerdere chatcontext is gewist."));
+    return input;
+  };
+  entry.items.forEach((k, i) => {
+    const row = node("div", undefined, "key"), pick = node("label", undefined, "pick");
+    const name_ = node("span", keyName(k, i));
+    if (entry.active === k.id && !entry.blocked) name_.append(node("span", t("Active", "Actief"), "tag"));
+    pick.append(radio(k.id, k.value === null), name_);
+    const value = node("code", undefined, "value");
+    if (k.value === null) value.textContent = t("Unreadable, add it again", "Onleesbaar, voeg opnieuw toe");
+    else value.textContent = shown.has(k.id) ? k.value : "•".repeat(8) + k.value.slice(-4);
+    row.append(pick, value);
+    if (k.at) row.append(node("span", t("Added ", "Toegevoegd ") + when(k.at), "meta"));
+    if (!keys.demo) {
+      const tools = node("span", undefined, "row-actions");
+      if (k.value !== null) {
+        const show = node("button", shown.has(k.id) ? t("Hide", "Verberg") : t("Show", "Toon"), "quiet");
+        show.type = "button";
+        show.setAttribute("aria-label", (shown.has(k.id) ? t("Hide ", "Verberg ") : t("Show ", "Toon ")) + keyName(k, i));
+        show.onclick = () => {
+          // Update in place: never re-render, so typed fields elsewhere keep their text.
+          const open = !shown.has(k.id);
+          open ? shown.add(k.id) : shown.delete(k.id);
+          value.textContent = open ? k.value : "•".repeat(8) + k.value.slice(-4);
+          show.textContent = open ? t("Hide", "Verberg") : t("Show", "Toon");
+          show.setAttribute("aria-label", (open ? t("Hide ", "Verberg ") : t("Show ", "Toon ")) + keyName(k, i));
+        };
+        tools.append(show);
+      }
+      const remove = node("button", t("Remove", "Verwijder"), "quiet");
+      remove.type = "button";
+      remove.setAttribute("aria-label", t("Remove ", "Verwijder ") + keyName(k, i));
+      remove.onclick = () => {
+        if (confirm(t(`Remove "${keyName(k, i)}"? It cannot be restored.`, `"${keyName(k, i)}" verwijderen? Dit kun je niet terugdraaien.`)))
+          load({ keys: { action: "remove", name, id: k.id } }, t("Key removed.", "Sleutel verwijderd."));
+      };
+      tools.append(remove);
+      row.append(tools);
+    }
+    set.append(row);
+  });
+  if (entry.server) {
+    const row = node("div", undefined, "key"), pick = node("label", undefined, "pick");
+    const label = node("span", t("Set on the server", "Ingesteld op de server"));
+    if (entry.active === "server") label.append(node("span", t("Active", "Actief"), "tag"));
+    pick.append(radio("server", false), label);
+    row.append(pick);
+    set.append(row);
+  }
+  if (!entry.items.length && !entry.server) set.append(node("p", t("No key yet.", "Nog geen sleutel."), "meta"));
+  if (!keys.demo && !entry.stale) {
+    const form = node("form", undefined, "choices add");
+    const labelBox = node("label", t("Name (optional)", "Naam (optioneel)")), label = node("input");
+    label.maxLength = 60;
+    label.autocomplete = "off";
+    label.placeholder = t("e.g. Work", "bijv. Werk");
+    labelBox.append(label);
+    const valueBox = node("label", t("Key", "Sleutel")), value = node("input");
+    value.autocomplete = "off";
+    value.spellcheck = false;
+    value.maxLength = 4096;
+    value.required = true;
+    valueBox.append(value);
+    const save = node("button", t("Add", "Toevoegen"));
+    form.append(labelBox, valueBox, save);
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const body = { action: "add", name, label: label.value.trim(), value: value.value.trim() };
+      if (!body.value) return;
+      load({ keys: body }, t("Key added and active.", "Sleutel toegevoegd en actief."));
+    };
+    set.append(form);
+  }
+  box.append(set);
+}
+
+function itemId(item) {
+  return item.id || item.setup + ":" + item.label;
+}
+
+function service(item) {
+  const id = itemId(item), el = node("details", undefined, "service");
+  el.name = "service";
+  el.open = opened === id;
+  el.ontoggle = () => {
+    if (!el.open) { if (opened === id) opened = null; return; }
+    opened = id;
+    for (const other of document.querySelectorAll("details.service[open]")) if (other !== el) other.open = false;
+  };
+  const head = node("summary"), todo = TODO.includes(item.status);
+  const icon = node("span", todo ? "!" : "✓", todo ? "icon todo" : "icon");
+  icon.setAttribute("role", "img");
+  icon.setAttribute("aria-label", status(item));
+  icon.title = status(item);
+  const text = node("span", undefined, "line");
+  text.append(node("strong", item.label));
+  const extra = todo ? status(item) : summaryLine(item);
+  if (extra) text.append(node("span", extra, "meta"));
+  head.append(icon, text);
+  el.append(head);
+  const body = node("div", undefined, "body");
+  body.append(node("p", explanation(item)));
+  if (item.id && !data.demo) choices(item, body);
+  else if (item.model) body.append(node("p", "Model · " + item.model, "meta"));
+  for (const name of item.env) keyBlock(name, item, body);
+  if (item.oauth && /^route[0-9]+$/.test(item.oauth)) {
+    const links = node("div", undefined, "links");
+    const link = node("a", item.forget ? t("Sign in again", "Opnieuw inloggen") : t("Sign in (OAuth)", "Inloggen (OAuth)"), "connect");
+    link.href = "/connect/" + item.oauth;
+    links.append(link);
+    if (item.forget) {
+      const forget = node("button", t("Sign out here", "Hier uitloggen"), "quiet");
+      forget.type = "button";
+      forget.onclick = () => {
+        if (confirm(t("Forget the token for all sessions? Access at the service is not revoked.",
+          "Token voor alle sessies vergeten? Toegang bij de dienst blijft bestaan.")))
+          load({ settings: { id: item.id, action: "forget" } }, t("Signed out.", "Uitgelogd."));
+      };
+      links.append(forget);
+    }
+    body.append(links);
+  } else if (item.setup === "provider" && item.status === "client") {
+    const off = node("button", t("Sign in (OAuth)", "Inloggen (OAuth)"));
+    off.disabled = true;
+    off.title = explanation(item);
+    body.append(off);
+  }
+  el.append(body);
+  return el;
 }
 
 function render() {
   document.documentElement.lang = dutch ? "nl" : "en";
-  $("title").textContent = t("Connections", "Koppelingen");
+  $("title").textContent = t("Services", "Diensten");
   document.title = $("title").textContent + " · RelaySynergy";
   $("switch").lang = dutch ? "en" : "nl";
   $("switch").textContent = t("Nederlands", "English");
-  $("subtitle").textContent = t("These checks read local configuration only. No messages, audio or test calls are sent.",
-    "Deze controle leest alleen de lokale instellingen. Er worden geen berichten, audio of testverzoeken verstuurd.");
+  $("subtitle").textContent = t("Each service with its keys, sign-in and model. Keys are stored encrypted on this server.",
+    "Elke dienst met zijn sleutels, inlog en model. Sleutels staan versleuteld op deze server.");
   $("refresh").textContent = t("Refresh", "Verversen");
-  $("footer").textContent = t("Add keys under Keys; add trusted providers and MCP tools on the server, then restart. Changes take effect on the next request and clear this provider’s local chat context across sessions.",
-    "Vul sleutels in bij Sleutels; voeg vertrouwde diensten en MCP-tools op de server toe en herstart. Wijzigingen gelden vanaf het volgende verzoek en wissen de lokale chatcontext voor deze dienst in alle sessies.");
+  $("footer").textContent = t("New services and MCP tools are added on the server. Changes apply from the next request.",
+    "Nieuwe diensten en MCP-tools voeg je op de server toe. Wijzigingen gelden vanaf het volgende verzoek.");
   $("actions").hidden = !data;
   $("services").replaceChildren();
-  $("categories").replaceChildren();
   $("demo").hidden = !data?.demo;
-  $("demo").textContent = t("Demo · Read-only. External providers are disabled.", "Demo · Alleen lezen. Externe diensten zijn uitgeschakeld.");
+  $("demo").textContent = t("Demo · Read-only. External services are disabled.", "Demo · Alleen lezen. Externe diensten zijn uitgeschakeld.");
   if (!data) return;
   const titles = {
-    all: t("All", "Alles"), agents: t("AI agents", "AI-agents"),
-    speech: t("Speech & voices", "Spraak en stemmen"), tools: t("MCP & sign-in", "MCP en inloggen"),
-    keys: t("Keys", "Sleutels"),
+    agents: t("AI agents", "AI-agents"),
+    speech: t("Speech & voices", "Spraak en stemmen"),
+    tools: t("MCP & sign-in", "MCP en inloggen"),
   };
   for (const [id, title] of Object.entries(titles)) {
-    const button = node("button", title);
-    button.setAttribute("aria-pressed", String(id === active));
-    button.onclick = () => {
-      active = id;
-      render();
-      $("categories").querySelector('[aria-pressed="true"]').focus();
-    };
-    $("categories").append(button);
-    if (id === "all" || (active !== "all" && active !== id)) continue;
-    if (id === "keys") { if (keys) $("services").append(keySection()); continue; }
-    const section = node("section"), list = node("div", undefined, "cards");
+    const section = node("section"), list = node("div", undefined, "list");
     section.append(node("h2", title), list);
-    for (const item of data.services) if (group[item.kind] === id) list.append(card(item));
+    for (const item of data.services) if (group[item.kind] === id) list.append(service(item));
+    $("services").append(section);
+  }
+  const stale = keys?.names.filter((e) => e.stale && e.items.length) || [];
+  if (stale.length) {
+    const section = node("section"), list = node("div", undefined, "list");
+    section.append(node("h2", t("Keys no longer used", "Sleutels die niet meer gebruikt worden")), list);
+    const item = { label: t("Old keys", "Oude sleutels"), setup: "stale", status: "configured", env: stale.map((e) => e.name), models: [], slots: [] };
+    const el = service(item);
+    el.querySelector(".body > p").textContent = t("No service uses these keys any more. You can remove them.",
+      "Geen dienst gebruikt deze sleutels nog. Je kunt ze verwijderen.");
+    list.append(el);
     $("services").append(section);
   }
 }
 
-async function load(body, keyBody) {
+async function send(url, body) {
+  const response = await fetch(url, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw response;
+}
+
+async function load(change, done) {
   if (busy) return;
   busy = true;
   $("actions").inert = $("services").inert = $("switch").disabled = true;
   $("notice").dataset.error = "false";
-  $("notice").textContent = t("Checking…", "Controleren…");
+  $("notice").textContent = t("Loading…", "Laden…");
   try {
-    if (keyBody) {
-      const response = await fetch("/api/keys", {
-        method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
-        body: JSON.stringify(keyBody),
-      });
-      if (!response.ok) throw response;
-    }
-    if (body) {
-      const response = await fetch("/api/settings", {
-        method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
-        body: JSON.stringify(body),
-      });
-      if (!response.ok) throw response;
-    }
-    const response = await fetch("/api/settings", { cache: "no-store" });
-    if (!response.ok) throw response;
-    data = await response.json();
-    const keyResponse = await fetch("/api/keys", { cache: "no-store" });
+    if (change?.keys) await send("/api/keys", change.keys);
+    if (change?.settings) await send("/api/settings", change.settings);
+    const [settings, keyResponse] = await Promise.all([
+      fetch("/api/settings", { cache: "no-store" }),
+      fetch("/api/keys", { cache: "no-store" }),
+    ]);
+    if (!settings.ok) throw settings;
+    data = await settings.json();
     keys = keyResponse.ok ? await keyResponse.json() : null;
     render();
-    $("notice").textContent = body || keyBody ? t("Saved.", "Opgeslagen.") : "";
+    $("notice").textContent = done || (keys ? "" : t("Keys could not be read right now.", "Sleutels konden nu niet gelezen worden."));
   } catch (e) {
+    $("notice").dataset.error = "true";
     if (e.status === 401) {
       data = null;
       render();
-      $("notice").replaceChildren(node("a", t("Sign in to manage connections", "Log in om koppelingen te beheren")));
+      $("notice").dataset.error = "false";
+      $("notice").replaceChildren(node("a", t("Sign in to manage services", "Log in om diensten te beheren")));
       $("notice").firstChild.href = "/";
-    } else if (keyBody && e.status === 403) {
-      $("notice").dataset.error = "true";
-      $("notice").textContent = t("Code not accepted. Wait for a new code and try again.", "Code niet geaccepteerd. Wacht op een nieuwe code en probeer opnieuw.");
-    } else if (keyBody && e.status === 400) {
-      $("notice").dataset.error = "true";
-      $("notice").textContent = t("Key not accepted. Paste it without spaces or line breaks.", "Sleutel niet geaccepteerd. Plak hem zonder spaties of regeleinden.");
+    } else if (change?.keys && e.status === 400) {
+      $("notice").textContent = change.keys.name === "MUSE_MCP_SECRET"
+        ? t("Not saved. The muse-mcp secret has at least 32 characters, without spaces.", "Niet opgeslagen. Het muse-mcp-geheim heeft minstens 32 tekens, zonder spaties.")
+        : t("Not saved. Paste the key without spaces or line breaks.", "Niet opgeslagen. Plak de sleutel zonder spaties of regeleinden.");
+    } else if (e.status === 413) {
+      $("notice").textContent = t("Not saved. Too many keys stored; remove an old one first.", "Niet opgeslagen. Te veel sleutels; verwijder eerst een oude.");
     } else {
-      $("notice").dataset.error = "true";
-      $("notice").textContent = t("Could not confirm settings. Refresh before retrying.", "Instellingen niet bevestigd. Ververs voor je het opnieuw probeert.");
+      $("notice").textContent = t("Not saved. Refresh and try again.", "Niet opgeslagen. Ververs en probeer opnieuw.");
       $("actions").hidden = false;
     }
   } finally {

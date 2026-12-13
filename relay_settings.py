@@ -102,11 +102,12 @@ def _inventory(oidc, incoming):
     items = []
 
     def add(kind, label, setup, status, **other):
+        other.setdefault("env", [])
         items.append(dict(kind=kind, label=label, setup=setup, status=status, **other))
 
     if os.getenv("MUSE_MCP_URL"):
         muse = "configured" if (os.getenv("MUSE_MCP_SECRET") or os.getenv("MUSE_MCP_SECRET_FILE")) else "key"
-        add("chat", "Muse", "musemcp", muse)
+        add("chat", "Muse", "musemcp", muse, env=["MUSE_MCP_SECRET"])
     else:
         add(
             "chat",
@@ -120,9 +121,13 @@ def _inventory(oidc, incoming):
         "native",
         "unverified" if b.vm and installed("musegadget") else "missing",
     )
-    for label, setup in (("GPT", "gpt"), ("Claude", "claude"), ("Hermes", "hermes")):
+    for label, setup, name in (
+        ("GPT", "gpt", "OPENAI_API_KEY"),
+        ("Claude", "claude", "ANTHROPIC_API_KEY"),
+        ("Hermes", "hermes", "HERMES_KEY"),
+    ):
         if label not in pr.routes:
-            add("chat", label, setup, "missing")
+            add("chat", label, setup, "missing", env=[name])
     add(
         "stt",
         "Whisper",
@@ -143,7 +148,9 @@ def _inventory(oidc, incoming):
         "configured" if piper else "missing",
         count=len(pr.piper),
     )
-    add("audio", "OpenAI", "audio", "configured" if b.key else "missing")
+    add(
+        "audio", "OpenAI", "audio", "configured" if b.key else "missing", env=["OPENAI_API_KEY"]
+    )
     add("inbound", "MCP · HTTP", "inbound", "configured" if incoming else "missing")
     add("identity", "ChatGPT", "oidc", "configured" if oidc else "missing")
     return items
@@ -212,7 +219,12 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
                     "status": status,
                     "model": r.get("model") if r["kind"] != "mcp" else None,
                     "models": options.get("model", []),
-                    "keys": [
+                    "env": list(
+                        dict.fromkeys(
+                            k for k in [key, *options.get("key", [])] if k and not oauth
+                        )
+                    ),
+                    "slots": [
                         {
                             "index": i,
                             "selected": k == key,

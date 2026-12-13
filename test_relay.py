@@ -126,22 +126,21 @@ class Web(WebFixture):
 
 
 class Keys(WebFixture):
-    def test_key_needs_fresh_code(self):
-        self.login()
+    def test_owner_adds_and_reads_key_without_code(self):
         fake = "sk-test-" + "y" * 24
-        body = {"name": "OPENAI_API_KEY", "value": fake}
+        body = {"action": "add", "name": "OPENAI_API_KEY", "value": fake, "label": "Test"}
         with patch.object(b, "demo", False), patch.dict("os.environ", {}, clear=False):
-            used = self.otp.now()
-            r = self.client.post("/api/keys", json={**body, "code": used})
-            self.assertEqual(r.status_code, 403, r.text)  # code already used for sign-in
-            fresh = self.otp.at(self.otp_now() + 30)
-            r = self.client.post("/api/keys", json={**body, "code": fresh})
+            r = self.client.post("/api/keys", json=body)
+            self.assertEqual(r.status_code, 401, r.text)
+            self.login()
+            r = self.client.post("/api/keys", json=body)
             self.assertEqual(r.status_code, 200, r.text)
             self.assertEqual(os.environ["OPENAI_API_KEY"], fake)
             listing = self.client.get("/api/keys")
-            self.assertNotIn(fake, listing.text)
-            r = self.client.post("/api/keys", json={**body, "code": fresh})
-            self.assertEqual(r.status_code, 403)  # replay refused
+            entry = next(e for e in listing.json()["names"] if e["name"] == "OPENAI_API_KEY")
+            self.assertEqual(entry["items"][-1]["value"], fake)
+            r = self.client.post("/api/keys", json={"action": "remove", "name": "OPENAI_API_KEY", "id": entry["items"][-1]["id"]})
+            self.assertEqual(r.status_code, 200, r.text)
 
 
 class Routes(unittest.IsolatedAsyncioTestCase):

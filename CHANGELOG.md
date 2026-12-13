@@ -2,7 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
-- Settings has a Keys section: the owner enters API keys and the muse-mcp secret with a fresh authenticator code; stored encrypted, never shown again. / Instellingen heeft een onderdeel Sleutels: versleuteld opgeslagen, invoer met een nieuwe authenticator-code.
+- Settings lists each service once, as a collapsible line; keys (several per key name, named, one active), OAuth sign-in and model sit inside the service. Keys are stored encrypted, readable by the signed-in owner, and need no authenticator code. The updater also snapshots keys.json. / Instellingen toont elke dienst één keer, inklapbaar; sleutels (meerdere, met naam, één actief), OAuth en model staan bij de dienst. Versleuteld opgeslagen, zichtbaar voor de eigenaar, zonder authenticator-code.
 - Talk to Muse through a muse-mcp service (`MUSE_MCP_URL`, `MUSE_MCP_SECRET_FILE`, `MUSE_CHAT`) instead of the local musegadget socket; chained voice works with local Whisper/Piper or OpenAI speech. / Muse via een muse-mcp-dienst; gekoppelde spraak werkt met lokale of OpenAI-spraak.
 - Rename the Linux service to `relaysynergy.service` (short name RLS); older installs migrate once.
 - Use RelaySynergy as the product name while preserving the existing repository and service identity.

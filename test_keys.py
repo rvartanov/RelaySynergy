@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import bridge
@@ -30,7 +30,6 @@ class KeyTests(unittest.TestCase):
         state.mkdir(mode=0o700)
         self.key = AESGCM(secrets.token_bytes(32))
         self.store = relay_keys.KeyStore(state / "keys.json", lambda: self.key)
-        self.codes = []
         self.signed_in = True
         for p in (
             patch.dict(os.environ, {"ANTHROPIC_API_KEY": "server-value-1234"}, clear=True),
@@ -44,40 +43,38 @@ class KeyTests(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
-        def confirm(req, code):
-            self.codes.append(code)
-            if code != "123456":
-                raise HTTPException(403)
-
+        self.store.server = {"ANTHROPIC_API_KEY": "server-value-1234"}
         app = FastAPI()
-        app.include_router(
-            relay_keys.keys_router(
-                origin=ORIGIN,
-                owner=lambda req: self.signed_in,
-                confirm=confirm,
-                store=self.store,
-                server_values={"ANTHROPIC_API_KEY": "server-value-1234"},
-            )
-        )
+        app.include_router(relay_keys.keys_router(origin=ORIGIN, owner=lambda req: self.signed_in, store=self.store))
         self.client = TestClient(app, base_url=ORIGIN, headers=HEADERS)
 
     def post(self, body):
         return self.client.post("/api/keys", json=body)
 
-    def test_listing_never_returns_values(self):
-        self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"})
+    def add(self, name, value=FAKE, label=""):
+        r = self.post({"action": "add", "name": name, "value": value, "label": label})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()["id"]
+
+    def entry(self, name):
+        return next(e for e in self.client.get("/api/keys").json()["names"] if e["name"] == name)
+
+    def test_listing_shows_owner_values_but_not_server_values(self):
+        self.add("OPENAI_API_KEY", label="Work")
         r = self.client.get("/api/keys")
         self.assertEqual(r.status_code, 200)
-        self.assertNotIn(FAKE, r.text)
+        self.assertEqual(r.headers["cache-control"], "no-store")
         self.assertNotIn("server-value", r.text)
-        keys = {k["name"]: k["source"] for k in r.json()["keys"]}
-        self.assertEqual(keys["OPENAI_API_KEY"], "app")
-        self.assertEqual(keys["ANTHROPIC_API_KEY"], "server")
-        self.assertIsNone(keys["ELEVENLABS_KEY"])
-        self.assertIn("CUSTOM_KEY", keys)
+        e = self.entry("OPENAI_API_KEY")
+        self.assertEqual([(k["label"], k["value"]) for k in e["items"]], [("Work", FAKE)])
+        self.assertEqual(e["active"], e["items"][0]["id"])
+        a = self.entry("ANTHROPIC_API_KEY")
+        self.assertEqual((a["items"], a["server"], a["active"]), ([], True, "server"))
+        self.assertIsNone(self.entry("ELEVENLABS_KEY")["active"])
+        self.assertIn("CUSTOM_KEY", [e["name"] for e in r.json()["names"]])
 
-    def test_set_encrypts_applies_and_clears_history(self):
-        self.assertEqual(self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"}).json(), {"ok": True})
+    def test_add_encrypts_applies_and_clears_history(self):
+        self.add("OPENAI_API_KEY")
         self.assertEqual(os.environ["OPENAI_API_KEY"], FAKE)
         self.assertEqual(bridge.key, FAKE)
         self.assertEqual(providers.history, {})
@@ -88,78 +85,130 @@ class KeyTests(unittest.TestCase):
         self.store.apply()
         self.assertEqual(os.environ["OPENAI_API_KEY"], FAKE)
 
-    def test_value_bound_to_name(self):
-        self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"})
+    def test_several_keys_and_selection(self):
+        first = self.add("OPENAI_API_KEY", "sk-first-" + "a" * 20, "Home")
+        second = self.add("OPENAI_API_KEY", "sk-second-" + "b" * 20, "Work")
+        self.assertTrue(os.environ["OPENAI_API_KEY"].startswith("sk-second"))
+        self.assertEqual(self.post({"action": "select", "name": "OPENAI_API_KEY", "id": first}).status_code, 200)
+        self.assertTrue(os.environ["OPENAI_API_KEY"].startswith("sk-first"))
+        os.environ.pop("OPENAI_API_KEY")
+        self.store.apply()
+        self.assertTrue(os.environ["OPENAI_API_KEY"].startswith("sk-first"))
+        self.post({"action": "remove", "name": "OPENAI_API_KEY", "id": first})
+        self.assertTrue(os.environ["OPENAI_API_KEY"].startswith("sk-second"))
+        self.post({"action": "label", "name": "OPENAI_API_KEY", "id": second, "label": "Main"})
+        self.assertEqual(self.entry("OPENAI_API_KEY")["items"][0]["label"], "Main")
+
+    def test_value_bound_to_name_and_id(self):
+        ident = self.add("OPENAI_API_KEY")
         data = json.loads(self.store.path.read_text())
-        data["HERMES_KEY"] = data.pop("OPENAI_API_KEY")
+        data["names"]["HERMES_KEY"] = data["names"].pop("OPENAI_API_KEY")
         self.store.path.write_text(json.dumps(data))
         os.environ.pop("OPENAI_API_KEY")
         self.store.apply()
         self.assertNotIn("HERMES_KEY", os.environ)
-
-    def test_needs_code_owner_and_headers(self):
-        self.assertEqual(self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "000000"}).status_code, 403)
+        self.assertIn("HERMES_KEY", providers.BLOCKED_KEYS)
+        data["names"]["HERMES_KEY"]["items"][0]["id"] = "0" * 16
+        data["names"]["HERMES_KEY"]["active"] = "0" * 16
+        data["names"]["OPENAI_API_KEY"] = data["names"].pop("HERMES_KEY")
+        self.store.path.write_text(json.dumps(data))
+        self.store.apply()
         self.assertNotIn("OPENAI_API_KEY", os.environ)
-        r = self.client.post("/api/keys", json={"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"}, headers={"X-Relay": "0"})
+        self.assertNotEqual(ident, "0" * 16)
+
+    def test_reads_version_one_store(self):
+        nonce = secrets.token_bytes(12)
+        sealed = nonce + self.key.encrypt(nonce, FAKE.encode(), b"relaysynergy-key:OPENAI_API_KEY")
+        import base64
+
+        self.store.path.write_text(json.dumps({"OPENAI_API_KEY": {"v": base64.b64encode(sealed).decode(), "at": 1}}))
+        self.store.path.chmod(0o600)
+        self.store.apply()
+        self.assertEqual(os.environ["OPENAI_API_KEY"], FAKE)
+        self.add("OPENAI_API_KEY", "sk-new-" + "c" * 20)
+        values = [k["value"] for k in self.entry("OPENAI_API_KEY")["items"]]
+        self.assertEqual(values, [FAKE, "sk-new-" + "c" * 20])
+
+    def test_needs_owner_and_headers_but_no_code(self):
+        r = self.client.post("/api/keys", json={"action": "add", "name": "OPENAI_API_KEY", "value": FAKE}, headers={"X-Relay": "0"})
         self.assertEqual(r.status_code, 403)
         self.signed_in = False
-        self.assertEqual(self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"}).status_code, 401)
+        self.assertEqual(self.post({"action": "add", "name": "OPENAI_API_KEY", "value": FAKE}).status_code, 401)
         self.assertEqual(self.client.get("/api/keys").status_code, 401)
+        self.signed_in = True
+        self.assertEqual(self.post({"action": "add", "name": "OPENAI_API_KEY", "value": FAKE}).status_code, 200)
 
     def test_rejects_unknown_names_bad_values_and_extra_fields(self):
         for body in (
-            {"name": "PATH", "value": FAKE, "code": "123456"},
-            {"name": "OPENAI_API_KEY", "value": "has space " + FAKE, "code": "123456"},
-            {"name": "OPENAI_API_KEY", "value": "short", "code": "123456"},
-            {"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456", "extra": 1},
+            {"action": "add", "name": "PATH", "value": FAKE},
+            {"action": "add", "name": "OPENAI_API_KEY", "value": "has space " + FAKE},
+            {"action": "add", "name": "OPENAI_API_KEY", "value": "short"},
+            {"action": "add", "name": "OPENAI_API_KEY", "value": FAKE, "extra": 1},
+            {"action": "add", "name": "OPENAI_API_KEY", "value": FAKE, "label": "a\nb"},
+            {"action": "add", "name": "OPENAI_API_KEY", "value": FAKE, "label": "x" * 61},
+            {"action": "select", "name": "OPENAI_API_KEY", "id": "../x"},
+            {"action": "drop", "name": "OPENAI_API_KEY"},
+            {"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"},
         ):
             self.assertEqual(self.post(body).status_code, 400, body)
-        self.assertEqual(self.codes, [])
+        self.assertNotIn("OPENAI_API_KEY", os.environ)
+        self.assertEqual(self.post({"action": "select", "name": "OPENAI_API_KEY", "id": "0" * 16}).status_code, 404)
+        self.assertEqual(self.post({"action": "select", "name": "OPENAI_API_KEY", "id": "server"}).status_code, 404)
 
-    def test_remove_falls_back_to_server_value(self):
-        self.post({"name": "ANTHROPIC_API_KEY", "value": FAKE, "code": "123456"})
+    def test_server_value_is_a_choice_and_fallback(self):
+        ident = self.add("ANTHROPIC_API_KEY")
         self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE)
-        self.post({"name": "ANTHROPIC_API_KEY", "value": None, "code": "123456"})
+        self.post({"action": "select", "name": "ANTHROPIC_API_KEY", "id": "server"})
         self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "server-value-1234")
-        self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"})
-        self.post({"name": "OPENAI_API_KEY", "value": None, "code": "123456"})
+        self.post({"action": "select", "name": "ANTHROPIC_API_KEY", "id": ident})
+        self.post({"action": "remove", "name": "ANTHROPIC_API_KEY", "id": ident})
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], "server-value-1234")
+        ident = self.add("OPENAI_API_KEY")
+        self.post({"action": "remove", "name": "OPENAI_API_KEY", "id": ident})
         self.assertNotIn("OPENAI_API_KEY", os.environ)
 
     def test_unreadable_key_is_switched_off_not_replaced(self):
-        self.post({"name": "ANTHROPIC_API_KEY", "value": FAKE, "code": "123456"})
+        self.add("ANTHROPIC_API_KEY")
         self.key = AESGCM(secrets.token_bytes(32))  # auth key replaced
         os.environ["ANTHROPIC_API_KEY"] = "server-value-1234"
         self.store.apply()
         self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
-        keys = {k["name"]: k["source"] for k in self.client.get("/api/keys").json()["keys"]}
-        self.assertEqual(keys["ANTHROPIC_API_KEY"], "unreadable")
-        self.post({"name": "ANTHROPIC_API_KEY", "value": FAKE, "code": "123456"})
-        keys = {k["name"]: k["source"] for k in self.client.get("/api/keys").json()["keys"]}
-        self.assertEqual(keys["ANTHROPIC_API_KEY"], "app")
+        e = self.entry("ANTHROPIC_API_KEY")
+        self.assertTrue(e["blocked"])
+        self.assertIsNone(e["items"][0]["value"])
+        self.add("ANTHROPIC_API_KEY")
+        e = self.entry("ANTHROPIC_API_KEY")
+        self.assertFalse(e["blocked"])
+        self.assertEqual(os.environ["ANTHROPIC_API_KEY"], FAKE)
 
-    def test_storage_limit(self):
+    def test_storage_limits(self):
         with patch.object(relay_keys, "LIMIT", 200):
-            self.assertEqual(self.post({"name": "OPENAI_API_KEY", "value": "k" * 300, "code": "123456"}).status_code, 413)
+            self.assertEqual(self.post({"action": "add", "name": "OPENAI_API_KEY", "value": "k" * 300}).status_code, 413)
         self.assertNotIn("OPENAI_API_KEY", os.environ)
+        for _ in range(relay_keys.MAX_PER_NAME):
+            self.add("OPENAI_API_KEY")
+        self.assertEqual(self.post({"action": "add", "name": "OPENAI_API_KEY", "value": FAKE}).status_code, 413)
 
     def test_builtin_route_follows_key(self):
         self.assertNotIn("GPT", providers.routes)
-        self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"})
+        ident = self.add("OPENAI_API_KEY")
         self.assertEqual(providers.routes["GPT"]["key"], "OPENAI_API_KEY")
-        self.post({"name": "OPENAI_API_KEY", "value": None, "code": "123456"})
+        self.post({"action": "remove", "name": "OPENAI_API_KEY", "id": ident})
         self.assertNotIn("GPT", providers.routes)
 
     def test_helpers_get_no_keys(self):
-        self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"})
+        self.add("OPENAI_API_KEY")
         self.assertNotIn(FAKE, providers.child_env().values())
         self.assertNotIn("ANTHROPIC_API_KEY", providers.child_env())
 
     def test_muse_secret_length(self):
-        self.assertEqual(self.post({"name": "MUSE_MCP_SECRET", "value": "m" * 20, "code": "123456"}).status_code, 400)
+        self.assertEqual(self.post({"action": "add", "name": "MUSE_MCP_SECRET", "value": "m" * 20}).status_code, 400)
 
-    def test_settings_page_has_keys_category(self):
+    def test_settings_page_has_no_separate_keys_section(self):
         js = (Path(relay_keys.__file__).parent / "web" / "settings.js").read_text()
-        self.assertIn('keys: t("Keys", "Sleutels")', js)
+        self.assertNotIn('keys: t("Keys", "Sleutels")', js)
+        self.assertIn('"/api/keys"', js)
+        self.assertNotIn("one-time-code", js)
 
     def test_unreadable_muse_secret_blocks_file_fallback(self):
         import muse_mcp
@@ -182,14 +231,17 @@ class KeyTests(unittest.TestCase):
         providers.BLOCKED_KEYS.clear()
 
     def test_stale_stored_name_can_be_removed(self):
-        self.post({"name": "CUSTOM_KEY", "value": FAKE, "code": "123456"})
+        ident = self.add("CUSTOM_KEY")
         providers.routes.clear()
-        self.assertEqual(self.post({"name": "CUSTOM_KEY", "value": None, "code": "123456"}).status_code, 200)
-        self.assertEqual(self.post({"name": "CUSTOM_KEY", "value": FAKE, "code": "123456"}).status_code, 400)
+        self.assertTrue(self.entry("CUSTOM_KEY")["stale"])
+        self.assertEqual(self.post({"action": "remove", "name": "CUSTOM_KEY", "id": ident}).status_code, 200)
+        self.assertEqual(self.post({"action": "add", "name": "CUSTOM_KEY", "value": FAKE}).status_code, 400)
 
-    def test_demo_is_read_only(self):
+    def test_demo_is_read_only_and_hides_values(self):
+        self.add("OPENAI_API_KEY")
         with patch.object(bridge, "demo", True):
-            self.assertEqual(self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"}).status_code, 409)
+            self.assertEqual(self.post({"action": "add", "name": "OPENAI_API_KEY", "value": FAKE}).status_code, 409)
+            self.assertNotIn(FAKE, self.client.get("/api/keys").text)
 
 
 if __name__ == "__main__":

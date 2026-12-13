@@ -1,0 +1,47 @@
+name: RelaySynergy checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --require-hashes -r requirements.lock
+      - run: python -m pip check
+      - run: python -m compileall -q -x '^\.git' .
+      - run: for f in web/*.js; do node --check "$f"; done
+      - run: for f in ./*.sh; do sh -n "$f"; done
+      - run: python -m unittest discover -v
+      - if: matrix.python == '3.12'
+        run: |
+          python -m venv .audit-venv
+          .audit-venv/bin/python -m pip install --require-hashes -r requirements-ci.lock
+          .audit-venv/bin/python -m pip_audit --no-deps --require-hashes -r requirements-local.lock
+  secrets:
+    runs-on: ubuntu-latest
+    # gitleaks-action lists the pull request's commits through the API.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'

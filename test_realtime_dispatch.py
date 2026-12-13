@@ -1,0 +1,79 @@
+"""Realtime transport tests with a synthetic upstream and no paid calls."""
+
+import asyncio
+import json
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import bridge
+
+
+def event(call_id="call-1", arguments='{"text":"hello"}'):
+    return {
+        "type": "response.done",
+        "response": {
+            "status": "completed",
+            "output": [{
+                "type": "function_call",
+                "name": "ask_agent",
+                "arguments": arguments,
+                "call_id": call_id,
+            }],
+        },
+    }
+
+
+class Upstream:
+    def __init__(self, events):
+        self.events = events
+        self.sent = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        pass
+
+    async def send(self, body):
+        self.sent.append(json.loads(body))
+
+    async def __aiter__(self):
+        for item in self.events:
+            yield json.dumps(item)
+
+
+class Browser:
+    async def receive_bytes(self):
+        await asyncio.Future()
+
+    async def send_json(self, _):
+        pass
+
+
+class LiveDispatch(unittest.IsolatedAsyncioTestCase):
+    async def test_duplicate_completion_does_not_repeat_agent_action(self):
+        rt = Upstream([event(), event(), event("call-2")])
+        with (
+            patch.object(bridge, "connect", return_value=rt),
+            patch.object(bridge, "key", "synthetic"),
+            patch.object(bridge, "ask", AsyncMock(return_value="reply")) as ask,
+        ):
+            await bridge.realtime(Browser(), "Muse", "en", "marin")
+        self.assertEqual(ask.await_count, 2)
+        session = rt.sent[0]["session"]
+        self.assertEqual(session["audio"]["input"]["format"]["rate"], 24000)
+        self.assertEqual(session["audio"]["output"]["format"]["type"], "audio/pcm")
+        outputs = [m["item"]["call_id"] for m in rt.sent
+                   if m["type"] == "conversation.item.create"]
+        self.assertEqual(outputs, ["call-1", "call-2"])
+
+    async def test_bad_arguments_are_never_dispatched(self):
+        rt = Upstream([event(arguments='{"text":123}')])
+        with (
+            patch.object(bridge, "connect", return_value=rt),
+            patch.object(bridge, "key", "synthetic"),
+            patch.object(bridge, "ask", AsyncMock()) as ask,
+            self.assertRaises(bridge.Problem),
+        ):
+            await bridge.realtime(Browser(), "Muse", "en", "marin")
+        ask.assert_not_awaited()

@@ -1,5 +1,11 @@
 import asyncio
 import json
+import secrets
+import tempfile
+from pathlib import Path
+
+import pyotp
+import auth
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -11,26 +17,54 @@ import providers as p
 import server as s
 
 
-class Web(unittest.TestCase):
+class WebFixture(unittest.TestCase):
     def setUp(self):
-        for k, v in [(s, "password"), (s, "token"), (b, "demo")]:
-            x = patch.object(k, v, True if v == "demo" else "x" * 36)
-            x.start()
-            self.addCleanup(x.stop)
-        self.client = TestClient(s.app, base_url=s.origin, headers={"origin": s.origin})
-
-    def login(self):
-        self.assertEqual(
-            self.client.post("/unlock", json={"password": s.password}).status_code, 200
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        key = root / "auth.key"
+        key.touch(mode=0o600)
+        key.write_bytes(secrets.token_bytes(32))
+        self.owner = auth.OwnerAuth(s.origin, root / "state", key)
+        self.password = secrets.token_urlsafe(24)
+        self.token = secrets.token_urlsafe(32)
+        self.otp = pyotp.TOTP(pyotp.random_base32())
+        self.owner.provision(
+            "owner", self.password, self.otp.secret, self.otp.at(self.otp_now() - 30)
+        )
+        self.enterContext(patch.object(s.app.state, "auth", self.owner))
+        self.enterContext(patch.object(s, "token_hash", auth.digest(self.token).hex()))
+        self.enterContext(patch.object(b, "demo", True))
+        self.client = TestClient(
+            s.app, base_url=s.origin, headers={"origin": s.origin, "X-Relay": "1"}
         )
 
+    @staticmethod
+    def otp_now():
+        return int(auth.time.time())
+
+    def primary(self):
+        r = self.client.post(
+            "/auth/password", json={"username": "owner", "password": self.password}
+        )
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def login(self):
+        self.primary()
+        self.assertEqual(
+            self.client.post("/auth/totp", json={"code": self.otp.now()}).status_code,
+            200,
+        )
+
+
+class Web(WebFixture):
     def test_auth(self):
         self.assertEqual(self.client.post("/ask", json={}).status_code, 401)
         self.assertEqual(
             self.client.post(
-                "/unlock",
+                "/auth/password",
                 headers={"origin": "https://other.invalid"},
-                json={"password": s.password},
+                json={"password": self.password},
             ).status_code,
             403,
         )
@@ -74,7 +108,7 @@ class Web(unittest.TestCase):
             self.assertEqual(c.post("/mcp/").status_code, 401)
             headers = {
                 "Accept": "application/json, text/event-stream",
-                "Authorization": "Bearer " + s.token,
+                "Authorization": "Bearer " + self.token,
             }
             r = c.post(
                 "/mcp/",

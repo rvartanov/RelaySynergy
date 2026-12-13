@@ -1,6 +1,8 @@
-# VibeRelay
+# RelaySynergy
 
-A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a speech recognizer and a speaking voice separately. Use the web app from your phone or desktop. This is an experimental release.
+[Nederlands](README.nl.md) · [Production checklist](docs/production-readiness.md) · [Security](SECURITY.md)
+
+A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a speech recognizer and a speaking voice separately. Use the web app from your phone or desktop. This branch is a release candidate, not an approved production deployment. Short name: RLS. The Linux service is `relaysynergy.service`.
 
 | Mode | Speech input | AI | Speech output |
 | --- | --- | --- | --- |
@@ -10,22 +12,21 @@ A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a spee
 
 Chained mode sends a turn after about 720 ms of silence, with a 44-second cap. It waits for the full text response. **Skip audio** stops playback. Chained mode pauses listening during processing and playback. Realtime uses server speech detection and supports playback interruption, but a relay model may rephrase or omit words. Wait for the agent to respond before starting another request. Ending a call cannot recall an already submitted action.
 
-## First run
+## Install and upgrade
 
-Use Python 3.11 or 3.12 on Linux with venv and pip. Install FFmpeg for Piper. From the project directory run
+Use Python 3.11 or 3.12 on Linux with venv and pip, as an unprivileged service user. Install FFmpeg for Piper. For a test checkout, run `sh setup.sh --local` to install the pinned local speech packages; omit `--local` for the lightweight server. Setup does not start a service or send any voice or text to providers.
 
-```sh
-sh setup.sh --local
-.venv/bin/python server.py
-```
+Configure owner sign-in before enabling access. Set an exact ORIGIN, a private STATE_DIR, and the auth key via an operator-managed systemd credential or AUTH_KEY_FILE outside the state directory and checkout. With the service environment in place, run `.venv/bin/python auth.py init` interactively and enroll the first second factor. Run `.venv/bin/python auth.py check` to check the configuration without starting the app. Do not copy the auth key or credentials into the repository. For a new Linux service, follow `sh install-linux.sh` as the dedicated user, never as root. The demo remains isolated until an operator deliberately configures providers and changes DEMO.
 
-Omit `--local` for the lightweight server without faster-whisper and Piper. Setup creates a private `.env` only if missing. Open http://127.0.0.1:8787 and enter the generated BRIDGE_PASSWORD from that file. Keep the key private. Demo echoes your text and allows local audio testing. Set DEMO=0 in .env and restart to enable external agents. Restart after any settings change.
+For an existing installation, read the [upgrade and rollback guide](docs/upgrades.md), then run `sh upgrade-linux.sh <reviewed-full-commit-sha>` as the service user from its actual Git checkout. If the installed version predates the updater, obtain a separately reviewed copy of the script and run it while in that checkout. Do not execute an unreviewed download or select an unpinned branch. Rehearse on an isolated instance; preserve the service account, private configuration, state, and prior environment until a successful health check. The script does not make the deployment public or enable production providers.
+
+Open [**Settings** in the app](docs/settings.md) to see each configured service, manage supported connections and identify any setup that still needs an operator. See [production readiness](docs/production-readiness.md) for what must still be verified.
 
 For iPhone or Mac access, run one instance behind a private HTTPS reverse proxy with WebSocket support. Set ORIGIN to the exact external origin without a path. Preserve the Host header, proxy to 127.0.0.1:8787, and disable logging of OAuth callback query strings. Keep the page in the foreground and allow microphone access. Calls end after 30 minutes at most. Use headphones for full duplex. Background audio and iOS device compatibility have not been verified.
 
 ## Local speech without a cloud speech key
 
-1. Set WHISPER_MODEL to a multilingual model like base or a local model directory. First use of a model name downloads weights. Device speech uses voices the browser marks local for the selected language. Without a matching voice, output is text only.
+1. Set WHISPER_MODEL to a multilingual model like base or a local model directory. In demo mode a model name can download weights on first use; production uses installed weights by default. Provision the model beforehand. Device speech uses voices the browser marks local for the selected language. Without a matching voice, output is text only.
 2. To use Piper on the server, download a voice and review its model license. For example, run the following in a private directory outside the repository with the virtual environment activated.
 
 ```sh
@@ -42,7 +43,7 @@ Use a local agent such as Ollama for a fully local chain after the model downloa
 
 ## Agent setup
 
-- **Muse** — Follow the [official Linux SDK guide](https://github.com/facebookincubator/muse-gadget-sdk/tree/main/linux). Review the device permissions first. Pair with the Muse app using its SDK token and Bluetooth flow on an isolated, least-privileged account. The installed gadget service may allow Muse to execute commands on that account. Do not run VibeRelay as root. The bridge needs the musegadget CLI on PATH and permission to use its service socket. Test with `musegadget doctor`. Chained, text and MCP requests use `send-user-msg --wait 90 -` via stdin with no side-chat ID. A simultaneous message from another client can be mistaken for the answer. Use only one sender and check the main chat after any timeout.
+- **Muse** — Follow the [official Linux SDK guide](https://github.com/facebookincubator/muse-gadget-sdk/tree/main/linux). Review the device permissions first. Pair with the Muse app using its SDK token and Bluetooth flow on an isolated, least-privileged account. The installed gadget service may allow Muse to execute commands on that account. Do not run RelaySynergy as root. The bridge needs the musegadget CLI on PATH and permission to use its service socket. Test with `musegadget doctor`. Chained, text and MCP requests use `send-user-msg --wait 90 -` via stdin with no side-chat ID. A simultaneous message from another client can be mistaken for the answer. Use only one sender and check the main chat after any timeout.
 - **Muse Live** — Install the official Linux Python package in the bridge venv with `.venv/bin/python -m pip install /path/to/muse-gadget-sdk/linux`. Set MUSE_VM_ID to the exact leased VM ID. This experimental adapter needs SDK access to the existing paired identity and server voice admission. It may replace a current call. Leave it disabled if the SDK state is inaccessible to the service user. Do not copy pairing credentials into the web directory.
 - **Claude** — Set ANTHROPIC_API_KEY and optionally CLAUDE_MODEL. This starts an API conversation distinct from Claude.ai history.
 - **Hermes Agent** — Enable its OpenAI-compatible API server. Set HERMES_URL to the full endpoint, for example http://127.0.0.1:8642/v1/chat/completions, plus HERMES_KEY if required and HERMES_MODEL as accepted by the server.
@@ -60,14 +61,14 @@ Use a local agent such as Ollama for a fully local chain after the model downloa
 
 ## OAuth and MCP
 
-**Web login** can use a generated bridge key, or [Sign in with ChatGPT](https://developers.openai.com/siwc/request-client-id) with a registered client. Set OPENAI_CLIENT_ID, OWNER_EMAIL and the client secret if issued. Register ORIGIN followed by /callback. Only the configured verified email is accepted. Blank BRIDGE_PASSWORD disables key login. Identity sign-in does not provide audio API credentials. Muse uses SDK pairing.
+**Web login** uses the owner account and a separate second-factor check. Never enter an MCP token in the browser login form. See the [operator authentication guide](docs/auth.md) for enrollment and recovery. Signing into an identity provider does not grant audio API credentials; Muse still uses the Gadget SDK pairing flow.
 
 **Outgoing OAuth** uses authorization code with PKCE. The OAuth example shows the provider endpoints and environment variable names for client credentials. For public clients omit client_secret. Register the callback at ORIGIN followed by /return/routeN where N is the zero-based entry position in providers.json. The Connect link uses the corresponding /connect/routeN path. Keep the order stable. Use the provider's required scopes and auth_method. Reconnect after expiry, sign-out or restart. Tokens stay in server memory. Only the owner should access this installation.
 
-**Incoming MCP** provides list_agents, ask_agent and ask_muse. For a trusted local stdio client, use the absolute path to .venv/bin/python with arguments containing the absolute server.py path and --stdio. For HTTP set a separate random MCP_TOKEN of at least 32 characters and use /mcp/ with Authorization Bearer authentication. HTTP is disabled without the token. Clients requiring an OAuth-protected MCP server need an external OAuth gateway. The web login is separate. Prefer HTTP when the web app is active because stdio runs in its own process with its own locks.
+**Incoming MCP** provides list_agents, ask_agent and ask_muse. For a trusted local stdio client, use the absolute path to .venv/bin/python with arguments containing the absolute server.py path and --stdio. For HTTP provision a separate random bearer credential of at least 256 bits, store only its SHA-256 digest in the relay as MCP_TOKEN_SHA256, and use /mcp/ with Authorization Bearer authentication. HTTP is disabled without a configured digest. Clients requiring an OAuth-protected MCP server need an external OAuth gateway. The web login is separate. Prefer HTTP when the web app is active because stdio runs in its own process with its own locks.
 
 ## Privacy and validation
 
 Anyone with bridge access can instruct enabled agents, including tools with side effects. Keep approval controls enabled in those agents. Use typed messages for consequential actions. Never expose the server directly to the internet. Configure only destinations you trust. Audio goes to selected speech services and messages to the chosen agent. API chat history is held in memory for up to 20 messages per agent per channel, shared by that owner's tabs. Clear local chat clears the visible transcript and web context for that agent. Remote histories and agent actions remain. Sign-out clears provider tokens. Restart clears memory.
 
-Run `.venv/bin/python -m unittest -v`. The optional local audio test runs when PIPER_TEST_MODEL is set to an English .onnx path and the local dependencies are available. Cloud routing tests use mocks. No paired Muse hardware, paid provider account or OAuth registration is included. This project is independent of the providers.
+Run `.venv/bin/python -m unittest discover -v`. The optional local audio test runs when PIPER_TEST_MODEL is set to an English .onnx path and the local dependencies are available. Cloud routing tests use mocks. No paired Muse hardware, paid provider account or OAuth registration is included. This project is independent of the providers.

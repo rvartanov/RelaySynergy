@@ -11,7 +11,51 @@ const agent = $("agent"),
 let info,
   current,
   level = 0;
-const state = (t) => ($("state").textContent = t);
+const words = {
+  "Voice studio": "Spraakstudio",
+  "AI provider": "AI-aanbieder",
+  Conversation: "Gespreksmodus",
+  Chained: "In stappen",
+  "Speech to text": "Spraak naar tekst",
+  "Text to speech": "Tekst naar spraak",
+  Language: "Taal",
+  Voice: "Stem",
+  "Start call": "Gesprek starten",
+  "End call": "Gesprek stoppen",
+  "Call closed": "Gesprek beëindigd",
+  "Skip audio": "Audio overslaan",
+  "Clear local chat": "Lokale chat wissen",
+  "Local history cleared": "Lokale chat gewist",
+  "Type a message": "Typ een bericht",
+  "Text only": "Alleen tekst",
+  Send: "Versturen",
+  You: "Jij",
+  Listening: "Luisteren",
+  Sending: "Versturen",
+  Ready: "Klaar",
+  Connecting: "Verbinden",
+  "Waiting for reply": "Wachten op antwoord",
+  "Network too slow": "Netwerk te traag",
+  "Use HTTPS or localhost for microphone access.": "Gebruik HTTPS of localhost voor de microfoon.",
+  "Select Muse, pair the SDK and set MUSE_VM_ID.": "Kies Muse, koppel de SDK en stel MUSE_VM_ID in.",
+  "OpenAI Realtime needs an API key and demo disabled.": "OpenAI Realtime vereist een API-sleutel en werkt niet in de demo.",
+  "Install faster-whisper on the server.": "Installeer faster-whisper op de server.",
+  "Direct Muse audio. May replace an active call.": "Rechtstreeks met Muse. Dit kan een actief gesprek vervangen.",
+  "OpenAI relays audio and may rephrase messages. API charges apply.": "OpenAI verwerkt de audio en kan berichten herformuleren. Er gelden API-kosten.",
+};
+const tr = (t) => useDutch ? words[t] || t : t;
+const state = (t) => ($("state").textContent = tr(t));
+
+function translateRoom() {
+  if (!useDutch) return;
+  for (const el of document.querySelectorAll("#room h1, #room label, #room button, #room option, #state")) {
+    if (el.firstChild?.nodeType === Node.TEXT_NODE)
+      el.firstChild.textContent = tr(el.firstChild.textContent.trim());
+  }
+  $("text").placeholder = tr($("text").placeholder);
+  document.querySelector("#room footer").textContent =
+    "AI-stemmen · Berichten kunnen je agent acties laten uitvoeren.";
+}
 function line(who, text) {
   const p = document.createElement("p"),
     b = document.createElement("b");
@@ -23,7 +67,7 @@ function line(who, text) {
 async function post(path, data = {}) {
   const r = await fetch("/" + path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Relay": "1" },
     body: JSON.stringify(data),
   });
   if (r.status === 401) location.reload();
@@ -31,15 +75,6 @@ async function post(path, data = {}) {
   if (!r.ok) throw Error(obj.detail || "Request failed");
   return obj;
 }
-$("unlock").onsubmit = async (e) => {
-  e.preventDefault();
-  try {
-    await post("unlock", { password: $("pass").value });
-    location.reload();
-  } catch (err) {
-    $("error").textContent = err.message;
-  }
-};
 $("exit").onclick = async () => {
   stop();
   await post("logout");
@@ -52,7 +87,7 @@ $("chat").onsubmit = async (e) => {
   if (!text || input.disabled) return;
   input.disabled = agent.disabled = call.disabled = true;
   input.value = "";
-  line("You", text);
+  line(tr("You"), text);
   state("Waiting for reply");
   try {
     line(agent.value, (await post("ask", { text, agent: agent.value })).reply);
@@ -78,7 +113,7 @@ function preferences() {
     for (const v of synth?.getVoices() || [])
       if (v.localService && v.lang.toLowerCase().startsWith(lang.value))
         voice.add(new Option(v.name, v.voiceURI));
-    if (!voice.length) voice.add(new Option("Text only", ""));
+    if (!voice.length) voice.add(new Option(tr("Text only"), ""));
   } else
     for (const v of chain ? info.outputs[tts.value] : info.voices)
       voice.add(new Option(v, v));
@@ -92,16 +127,14 @@ function preferences() {
     reason = "Install faster-whisper on the server.";
   call.disabled = !!reason;
   $("note").textContent =
-    reason ||
+    tr(reason) ||
     (native
-      ? "Direct Muse audio. May replace an active call."
+      ? tr("Direct Muse audio. May replace an active call.")
       : chain
-        ? "Pause to send. Speech goes to " +
-          stt.value +
-          " and replies to " +
-          tts.value +
-          "."
-        : "OpenAI relays audio and may rephrase messages. API charges apply.");
+        ? useDutch
+          ? "Pauzeer om te versturen. Spraak gaat naar " + stt.value + ", antwoorden naar " + tts.value + "."
+          : "Pause to send. Speech goes to " + stt.value + " and replies to " + tts.value + "."
+        : tr("OpenAI relays audio and may rephrase messages. API charges apply."));
 }
 $("clear").onclick = async () => {
   try {
@@ -115,13 +148,16 @@ $("clear").onclick = async () => {
 async function init() {
   info = await (await fetch("/info")).json();
   if (!info.ok) {
-    $("gate").hidden = false;
-    $("oauth").hidden = !info.oidc;
+    showLogin(info, post);
     return;
   }
+  showAccount(post);
+  translateRoom();
   $("room").hidden = $("exit").hidden = false;
-  $("badge").textContent = info.demo ? "DEMO / ECHO ONLY" : "PERSONAL / VOICE";
-  const names = new Intl.DisplayNames(["en"], { type: "language" });
+  $("badge").textContent = info.demo
+    ? useDutch ? "DEMO / ALLEEN ECHO" : "DEMO / ECHO ONLY"
+    : useDutch ? "PERSOONLIJK / SPRAAK" : "PERSONAL / VOICE";
+  const names = new Intl.DisplayNames([useDutch ? "nl" : "en"], { type: "language" });
   for (const code of info.languages) lang.add(new Option(names.of(code), code));
   for (const [select, values] of [
     [agent, info.agents],
@@ -132,7 +168,7 @@ async function init() {
   for (const [id, name] of Object.entries(info.connections)) {
     const a = document.createElement("a");
     a.href = "/connect/" + id;
-    a.textContent = "Connect " + name;
+    a.textContent = useDutch ? name + " koppelen" : "Connect " + name;
     $("connections").append(a);
   }
   agent.onchange = () => {
@@ -163,7 +199,7 @@ function stop(message = "Ready") {
   }
   for (const el of [agent, mode, stt, tts, lang, voice, $("text"), $("clear")])
     el.disabled = false;
-  call.textContent = "Start call";
+  call.textContent = tr("Start call");
   call.className = "";
   $("skip").hidden = true;
   level = 0;
@@ -229,7 +265,7 @@ async function start() {
     live: ["native", "live"].includes(mode.value),
   });
   call.className = "on";
-  call.textContent = "End call";
+  call.textContent = tr("End call");
   $("skip").hidden = s.live;
   for (const el of [agent, mode, stt, tts, lang, voice, $("text"), $("clear")])
     el.disabled = true;
@@ -284,7 +320,7 @@ async function start() {
         state("Listening");
       }
       if (msg.flush) flush(s);
-      if (msg.you) line("You", msg.you);
+      if (msg.you) line(tr("You"), msg.you);
       if (msg.muse) line(agent.value, msg.muse);
       if (msg.state) state(msg.state);
       if (msg.speak && !s.skip && voice.value) {

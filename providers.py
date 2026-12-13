@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -14,7 +15,7 @@ from dotenv import load_dotenv
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-load_dotenv()
+load_dotenv(Path(__file__).with_name(".env"))
 env = os.getenv
 
 
@@ -22,8 +23,14 @@ class Problem(Exception):
     pass
 
 
-path = Path(__file__).with_name("providers.json")
+root = Path(__file__).resolve().parent
+path = Path(env("RELAY_PROVIDER_CONFIG") or "providers.json")
+path = (root / path).resolve()
+if path.is_relative_to(root / "web"):
+    raise ValueError("Provider configuration cannot live in the public asset directory")
 routes = json.loads(path.read_text()) if path.exists() else {}
+if not isinstance(routes, dict) or len(routes) > 64:
+    raise ValueError("providers file must contain at most 64 named providers")
 tokens = {}
 history = defaultdict(list)
 locks = defaultdict(asyncio.Lock)
@@ -60,25 +67,54 @@ if env("HERMES_URL"):
 
 
 def check_url(url):
+    if not isinstance(url, str) or any(c.isspace() or ord(c) < 33 for c in url):
+        raise ValueError("Invalid provider URL")
     u = urlsplit(url)
     if (
         not u.hostname
         or u.username
         or u.password
+        or u.fragment
+        or u.query
         or not (
             u.scheme == "https"
             or (u.scheme == "http" and u.hostname in ("localhost", "127.0.0.1", "::1"))
         )
     ):
-        raise ValueError("Use HTTPS or loopback HTTP for providers")
+        raise ValueError("Use HTTPS or loopback HTTP, without credentials, query or fragment")
+    # Accessing port validates the numeric range rather than accepting a URL
+    # that cannot be used by the configured client.
+    _ = u.port
 
 
 for name, r in routes.items():
-    if name in ("Muse", "Demo", "OpenAI", "Device", "Whisper", "Piper") or r[
-        "kind"
-    ] not in ("chat", "anthropic", "mcp", "stt", "tts", "eleven"):
-        raise ValueError("Invalid provider " + name)
+    if (
+        not name.strip()
+        or len(name) > 80
+        or not name.isprintable()
+        or name in ("Muse", "Demo", "OpenAI", "Device", "Whisper", "Piper")
+        or not isinstance(r, dict)
+        or r.get("kind") not in ("chat", "anthropic", "mcp", "stt", "tts", "eleven")
+    ):
+        raise ValueError("Invalid provider declaration")
     check_url(r["url"])
+    if r.get("key") and not re.fullmatch(r"[A-Z_][A-Z0-9_]*", r["key"]):
+        raise ValueError("Provider key must be an environment variable name")
+    if "oauth" in r and (r.get("key") or r.get("settings_keys")):
+        raise ValueError("Choose either an API key or OAuth for each provider")
+    if r["kind"] == "mcp":
+        if not isinstance(r.get("tool"), str) or not r["tool"].strip():
+            raise ValueError("MCP provider must name one allowed tool")
+        if not isinstance(r.get("arguments", {}), dict):
+            raise ValueError("MCP fixed arguments must be an object")
+    elif not isinstance(r.get("model"), str) or not r["model"].strip():
+        raise ValueError("Provider must name a model")
+    if r["kind"] in ("tts", "eleven") and (
+        not isinstance(r.get("voices"), list)
+        or not r["voices"]
+        or any(not isinstance(voice, str) or not voice.strip() for voice in r["voices"])
+    ):
+        raise ValueError("Speech output provider must list voices")
     if "oauth" in r:
         for field in ("authorize_url", "access_token_url"):
             check_url(r["oauth"][field])
@@ -115,15 +151,20 @@ def headers(name):
 
 
 async def request(name, suffix="", **kw):
-    async with httpx.AsyncClient(timeout=120) as client:
-        res = await client.post(
-            routes[name]["url"] + suffix, headers=headers(name), **kw
-        )
-    if not res.is_success:
-        raise Problem(
-            f"{name} returned HTTP {res.status_code}. Check configuration before retrying."
-        )
-    return res
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10)) as client:
+        async with client.stream(
+            "POST", routes[name]["url"] + suffix, headers=headers(name), **kw
+        ) as res:
+            if not res.is_success:
+                raise Problem(
+                    f"{name} returned HTTP {res.status_code}. Check configuration before retrying."
+                )
+            data = bytearray()
+            async for chunk in res.aiter_bytes(chunk_size=65536):
+                if len(data) + len(chunk) > 12 * 1024 * 1024:
+                    raise Problem("Provider response exceeded the size limit.")
+                data.extend(chunk)
+            return httpx.Response(res.status_code, content=bytes(data))
 
 
 async def tool(name, text):
@@ -200,7 +241,8 @@ async def run_audio(args, data):
 async def speak(name, voice, text):
     if name == "Piper":
         wav = await run_audio(
-            ["piper", "--model", piper[voice], "--output_file", "-"], text.encode()
+            [sys.executable, "-m", "piper", "--model", piper[voice], "--output_file", "-"],
+            text.encode(),
         )
         return await run_audio(
             [

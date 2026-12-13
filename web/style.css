@@ -179,3 +179,37 @@ footer {
 header {
   margin-bottom: 18px;
 }
+
+#gate form {
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 24px;
+}
+#gate input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 6px 0;
+}
+#otp {
+  letter-spacing: 0.4em;
+  font-variant-numeric: tabular-nums;
+}
+#gate a {
+  text-align: center;
+  margin-top: 8px;
+}
+#error {
+  color: #ffafa2;
+}
+#security {
+  margin: 22px 0;
+  color: #aec1d6;
+}
+#security summary {
+  cursor: pointer;
+}
+button.secondary {
+  color: var(--teal);
+  background: transparent;
+}

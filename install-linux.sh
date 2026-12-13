@@ -12,24 +12,28 @@ systemctl --user show-environment >/dev/null || fail 'No user systemd session.'
 dir=$(pwd -P)
 case "$dir" in *[!a-zA-Z0-9_./-]*) fail 'Use a checkout path without spaces or special characters.';; esac
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-unit="$units/viberelay.service"
-[ ! -e "$unit" ] && [ ! -L "$unit" ] || fail 'A VibeRelay unit already exists.'
-if systemctl --user cat viberelay.service >/dev/null 2>&1; then fail 'VibeRelay already installed.'; fi
+unit="$units/relaysynergy.service"
+[ ! -e "$unit" ] && [ ! -L "$unit" ] || fail 'A RelaySynergy unit already exists.'
+if systemctl --user cat relaysynergy.service >/dev/null 2>&1; then fail 'RelaySynergy already installed.'; fi
 python3 - <<'PY'
 import socket
 with socket.socket() as sock:
     sock.bind(('127.0.0.1',8787))
 PY
+[ ! -L .venv ] || fail 'Managed environment detected. Use upgrade-linux.sh instead.'
 sh setup.sh --local
-.venv/bin/python - <<'PY'
-import server
-if server.origin!='http://127.0.0.1:8787' or not server.b.demo or len(server.password)<24:
-    raise SystemExit('Existing settings differ from private demo defaults. Review .env before installing.')
-PY
+.venv/bin/python auth.py check >/dev/null || fail 'Set a private AUTH_KEY_FILE and run .venv/bin/python auth.py init before installing.'
+host=$(.venv/bin/python auth.py check --json | .venv/bin/python -I -c '
+import json, sys
+status = json.load(sys.stdin)
+if status.get("ready") is not True:
+    raise SystemExit("Owner configuration not ready.")
+print(status["host"])
+')
 mkdir -p "$units"
 (set -C; cat > "$unit" <<UNIT
 [Unit]
-Description=VibeRelay private voice bridge
+Description=RelaySynergy private voice bridge
 After=network.target
 
 [Service]
@@ -47,19 +51,21 @@ WantedBy=default.target
 UNIT
 )
 rollback() {
-    systemctl --user disable --now viberelay.service || true
+    systemctl --user disable --now relaysynergy.service || true
     rm -f "$unit"
     systemctl --user daemon-reload
 }
 trap rollback EXIT
 systemctl --user daemon-reload
-systemctl --user enable --now viberelay.service
+systemctl --user enable --now relaysynergy.service
 for attempt in $(seq 1 30); do
-    if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:8787/info 2>/dev/null | grep -q '"oidc"' && systemctl --user is-active --quiet viberelay.service; then
+    if systemctl --user is-active --quiet relaysynergy.service &&
+       curl -q --noproxy '*' -fs --max-time 2 -H "Host: $host" http://127.0.0.1:8787/health |
+         .venv/bin/python -I -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ready") is not True)' 2>/dev/null; then
         trap - EXIT
-        echo "VibeRelay is running in demo mode at http://127.0.0.1:8787. Use BRIDGE_PASSWORD from $dir/.env"
+        echo 'RelaySynergy is ready on loopback. Use the configured ORIGIN. Provider settings were not changed.'
         exit 0
     fi
     sleep 1
 done
-fail 'Startup failed. See journalctl --user -u viberelay.service'
+fail 'Startup failed. See journalctl --user -u relaysynergy.service'

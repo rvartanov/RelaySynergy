@@ -106,7 +106,7 @@ sys.exit(0 if path.exists() else 1)
         self.assertEqual(self.git("check-ignore", ".venv", cwd=self.repo), ".venv")
         self.assertTrue((self.repo / ".venv/bin/python").is_file())
         self.upgrade(self.new, success=True)
-        self.assertEqual(self.log.read_text().count("stop viberelay.service"), 1)
+        self.assertEqual(self.log.read_text().count("stop relaysynergy.service"), 1)
 
     def test_rollback(self):
         (self.origin / "bad").touch()
@@ -151,7 +151,7 @@ sys.exit(0 if path.exists() else 1)
         self.assertIn("Host: relay.example.invalid", self.log.read_text())
         self.assertIn("/health", self.log.read_text())
         self.assertIn("enable --now", self.log.read_text())
-        self.assertIn("UMask=0077", (base / ".config/systemd/user/viberelay.service").read_text())
+        self.assertIn("UMask=0077", (base / ".config/systemd/user/relaysynergy.service").read_text())
 
     def test_unprovisioned(self):
         (self.repo / "state/auth.db").unlink()

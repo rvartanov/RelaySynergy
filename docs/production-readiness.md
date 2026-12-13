@@ -1,6 +1,6 @@
 # RelaySynergy production checklist / Productiechecklist
 
-This is a release-candidate checklist, not a statement that the demo has been replaced. The repository name, Linux service name and persisted configuration can retain the historical VibeRelay name. Do not change the live installation as part of a cloud build.
+This is a release-candidate checklist, not a statement that the demo has been replaced. The product, repository and Linux service are all named RelaySynergy (RLS); an installation from before the rename needs the one-time migration in docs/upgrades.md. Do not change the live installation as part of a cloud build.
 
 ## Integration matrix / Integratiematrix
 

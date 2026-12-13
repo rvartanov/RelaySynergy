@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- Rename the Linux service to `relaysynergy.service` (short name RLS); older installs migrate once.
 - Use RelaySynergy as the product name while preserving the existing repository and service identity.
 - Bound Realtime turns and deduplicate repeated function-call events before dispatching requests.
 - Document provider acceptance, private deployment and conditions for release.

@@ -2,7 +2,7 @@
 
 [Nederlands](README.nl.md) · [Production checklist](docs/production-readiness.md) · [Security](SECURITY.md)
 
-A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a speech recognizer and a speaking voice separately. Use the web app from your phone or desktop. This branch is a release candidate, not an approved production deployment. The existing VibeRelay repository and Linux service name are preserved.
+A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a speech recognizer and a speaking voice separately. Use the web app from your phone or desktop. This branch is a release candidate, not an approved production deployment. Short name: RLS. The Linux service is `relaysynergy.service`.
 
 | Mode | Speech input | AI | Speech output |
 | --- | --- | --- | --- |
@@ -43,7 +43,7 @@ Use a local agent such as Ollama for a fully local chain after the model downloa
 
 ## Agent setup
 
-- **Muse** — Follow the [official Linux SDK guide](https://github.com/facebookincubator/muse-gadget-sdk/tree/main/linux). Review the device permissions first. Pair with the Muse app using its SDK token and Bluetooth flow on an isolated, least-privileged account. The installed gadget service may allow Muse to execute commands on that account. Do not run VibeRelay as root. The bridge needs the musegadget CLI on PATH and permission to use its service socket. Test with `musegadget doctor`. Chained, text and MCP requests use `send-user-msg --wait 90 -` via stdin with no side-chat ID. A simultaneous message from another client can be mistaken for the answer. Use only one sender and check the main chat after any timeout.
+- **Muse** — Follow the [official Linux SDK guide](https://github.com/facebookincubator/muse-gadget-sdk/tree/main/linux). Review the device permissions first. Pair with the Muse app using its SDK token and Bluetooth flow on an isolated, least-privileged account. The installed gadget service may allow Muse to execute commands on that account. Do not run RelaySynergy as root. The bridge needs the musegadget CLI on PATH and permission to use its service socket. Test with `musegadget doctor`. Chained, text and MCP requests use `send-user-msg --wait 90 -` via stdin with no side-chat ID. A simultaneous message from another client can be mistaken for the answer. Use only one sender and check the main chat after any timeout.
 - **Muse Live** — Install the official Linux Python package in the bridge venv with `.venv/bin/python -m pip install /path/to/muse-gadget-sdk/linux`. Set MUSE_VM_ID to the exact leased VM ID. This experimental adapter needs SDK access to the existing paired identity and server voice admission. It may replace a current call. Leave it disabled if the SDK state is inaccessible to the service user. Do not copy pairing credentials into the web directory.
 - **Claude** — Set ANTHROPIC_API_KEY and optionally CLAUDE_MODEL. This starts an API conversation distinct from Claude.ai history.
 - **Hermes Agent** — Enable its OpenAI-compatible API server. Set HERMES_URL to the full endpoint, for example http://127.0.0.1:8642/v1/chat/completions, plus HERMES_KEY if required and HERMES_MODEL as accepted by the server.

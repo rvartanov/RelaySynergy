@@ -26,7 +26,7 @@ parser.add_argument("--init-owner", action="store_true", help="interactive first
 parser.add_argument("--muse-wheel", type=Path, help="trusted local Muse SDK wheel for the new environment")
 args = parser.parse_args()
 root = Path.cwd()
-unit = "viberelay.service"
+unit = "relaysynergy.service"
 control = ["systemctl", "--system" if args.system else "--user"]
 rev = args.revision.lower()
 

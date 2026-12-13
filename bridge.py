@@ -1,4 +1,4 @@
-"""Speech and Muse transports for VibeRelay."""
+"""Speech and Muse transports for RelaySynergy."""
 
 import asyncio
 import base64
@@ -318,7 +318,7 @@ async def native(ws):
         vm_auth_token=matches[0]["vm_auth_token"],
         app_id="hatch-web",
         register_device=False,
-        device=DeviceDescription(device, "VibeRelay", __version__, {}),
+        device=DeviceDescription(device, "RelaySynergy", __version__, {}),
         run_command=lambda *_: {"ok": False, "error": "unsupported"},
         owner_guard=lambda: config.pairing_is(owner),
     )

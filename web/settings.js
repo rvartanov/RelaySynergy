@@ -260,7 +260,7 @@ function keyModels(name, k, box) {
   const form = node("div", undefined, "choices models");
   for (const field of fields) {
     const label = node("label", names[field] || field), select = node("select");
-    const offered = [...new Set([k.models[field], ...(k.catalog?.[field] || [])])];
+    const offered = [...new Set([k.models[field], k.defaults?.[field], ...(k.catalog?.[field] || [])].filter(Boolean))];
     for (const m of offered) select.add(new Option(m, m, false, m === k.models[field]));
     select.disabled = keys.demo || !k.readable;
     select.onchange = () => load({ keys: { action: "model", name, id: k.id, field, model: select.value } },

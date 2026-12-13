@@ -244,6 +244,7 @@ class KeyStore:
                         "models": self._models(name, item),
                         "catalog": item.get("catalog") if isinstance(item.get("catalog"), dict) else {},
                         "fetched": item.get("fetched"),
+                        "defaults": {f: d() for f, (_, d) in KEY_FIELDS.get(name, {}).items()},
                     }
                 )
             out.append(
@@ -359,7 +360,8 @@ class KeyStore:
             item = next((i for i in entry["items"] if i["id"] == ident), None)
             if item is None or field not in KEY_FIELDS.get(name, {}):
                 raise LookupError
-            offered = (item.get("catalog") or {}).get(field) or []
+            catalog = item.get("catalog") if isinstance(item.get("catalog"), dict) else {}
+            offered = catalog.get(field) or []
             if model not in offered and model != KEY_FIELDS[name][field][1]():
                 raise KeyError(model)
             item["models"] = {**(item.get("models") or {}), field: model}

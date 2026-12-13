@@ -22,8 +22,6 @@ WHISPER_SIZES = {
     "medium": ("1.5 GB", "slow"),
     "large-v3": ("3 GB", "slowest"),
 }
-OPENAI_STT = ("gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1")
-OPENAI_REALTIME = ("gpt-realtime", "gpt-realtime-mini")
 STUDIO = ("agent", "mode", "stt", "tts", "lang", "voice", "ui")
 PIPER_SPEED = {"slow": "1.2", "normal": "1.0", "fast": "0.85"}
 
@@ -43,10 +41,6 @@ def schema():
     """service -> field -> (default, allowed values)."""
     return {
         "whisper": {"model": (whisper_default(), tuple(dict.fromkeys([*WHISPER_SIZES, whisper_default()])))},
-        "openai": {
-            "stt_model": ("gpt-4o-mini-transcribe", OPENAI_STT),
-            "realtime_model": (env("OPENAI_REALTIME_MODEL", "gpt-realtime"), OPENAI_REALTIME),
-        },
         "piper": {"speed": ("normal", tuple(PIPER_SPEED))},
         "muse": {
             "via": ("mcp" if env("MUSE_MCP_URL") else "sdk", ("mcp", "sdk")),

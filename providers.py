@@ -36,6 +36,12 @@ history = defaultdict(list)
 locks = defaultdict(asyncio.Lock)
 BUILTIN = {}
 BLOCKED_KEYS = set()  # filled by relay_keys: stored keys that cannot be read
+KEY_MODELS = {}  # filled by relay_keys: key name -> models chosen for the active key
+
+
+def key_model(name, field, default):
+    """The model the owner chose for the active key of 'name', else the default."""
+    return KEY_MODELS.get(name, {}).get(field) or default
 
 
 def refresh_builtin():
@@ -51,14 +57,14 @@ def refresh_builtin():
         wanted["GPT"] = dict(
             kind="chat",
             url="https://api.openai.com/v1/chat/completions",
-            model=env("OPENAI_CHAT_MODEL", "gpt-4.1-mini"),
+            model=key_model("OPENAI_CHAT_KEY", "model", env("OPENAI_CHAT_MODEL", "gpt-4.1-mini")),
             key="OPENAI_CHAT_KEY",
         )
     if env("ANTHROPIC_API_KEY"):
         wanted["Claude"] = dict(
             kind="anthropic",
             url="https://api.anthropic.com/v1/messages",
-            model=env("CLAUDE_MODEL", "claude-sonnet-4-6"),
+            model=key_model("ANTHROPIC_API_KEY", "model", env("CLAUDE_MODEL", "claude-sonnet-4-6")),
             key="ANTHROPIC_API_KEY",
         )
     if env("HERMES_URL"):
@@ -75,8 +81,7 @@ def refresh_builtin():
     for name, route in wanted.items():
         current = routes.get(name)
         if current is None or current is BUILTIN.get(name):
-            if current is not None:
-                route = {**route, **{k: v for k, v in current.items() if k == "model"}}
+            # The model follows the active key (a choice per key), so it is not carried over.
             routes[name] = route
             BUILTIN[name] = route
 

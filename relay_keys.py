@@ -40,6 +40,55 @@ LIMIT = 262144
 MAX_PER_NAME = 10
 NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,127}")
 SERVER = "server"
+MODEL = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,99}")
+
+# Model choices that belong to a key: key name -> field -> (kind of model, default).
+KEY_FIELDS = {
+    "OPENAI_CHAT_KEY": {"model": ("chat", lambda: os.getenv("OPENAI_CHAT_MODEL", "gpt-4.1-mini"))},
+    "ANTHROPIC_API_KEY": {"model": ("claude", lambda: os.getenv("CLAUDE_MODEL", "claude-sonnet-4-6"))},
+    "OPENAI_API_KEY": {
+        "stt_model": ("transcribe", lambda: "gpt-4o-mini-transcribe"),
+        "realtime_model": ("realtime", lambda: os.getenv("OPENAI_REALTIME_MODEL", "gpt-realtime")),
+    },
+}
+MODEL_URLS = {
+    "OPENAI_CHAT_KEY": "https://api.openai.com/v1/models",
+    "OPENAI_API_KEY": "https://api.openai.com/v1/models",
+    "ANTHROPIC_API_KEY": "https://api.anthropic.com/v1/models?limit=100",
+}
+
+
+def _kind(model, kind):
+    m = model.lower()
+    voice = any(w in m for w in ("realtime", "transcribe", "whisper", "tts", "audio", "live", "translate"))
+    if kind == "chat":
+        other = ("image", "embedding", "moderation", "search", "dall-e", "codex", "computer")
+        return (m.startswith("gpt-") or re.match(r"o[0-9]", m)) and not voice and not any(w in m for w in other)
+    if kind == "realtime":
+        return "realtime" in m and not any(w in m for w in ("transcribe", "whisper", "translate"))
+    if kind == "transcribe":
+        return ("transcribe" in m or m == "whisper-1") and not any(w in m for w in ("live", "realtime"))
+    return kind == "claude" and m.startswith("claude")
+
+
+async def fetch_models(name, value):
+    """Ask the provider which models this key may use. Only model ids are kept."""
+    import httpx
+
+    if "ANTHROPIC" in name:
+        headers = {"x-api-key": value, "anthropic-version": "2023-06-01"}
+    else:
+        headers = {"Authorization": "Bearer " + value}
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.get(MODEL_URLS[name], headers=headers)
+    if r.is_error:
+        raise RuntimeError(f"model list returned {r.status_code}")
+    ids = [m.get("id") for m in r.json().get("data", []) if isinstance(m, dict)]
+    ids = sorted({i for i in ids if isinstance(i, str) and MODEL.fullmatch(i)}, reverse=True)
+    return {
+        field: [i for i in ids if _kind(i, kind)][:80]
+        for field, (kind, _) in KEY_FIELDS[name].items()
+    }
 log = logging.getLogger("uvicorn.error")
 
 
@@ -192,6 +241,10 @@ class KeyStore:
                         "at": item.get("at"),
                         "value": value,
                         "readable": value is not None,
+                        "models": self._models(name, item),
+                        "catalog": item.get("catalog") if isinstance(item.get("catalog"), dict) else {},
+                        "fetched": item.get("fetched"),
+                        "defaults": {f: d() for f, (_, d) in KEY_FIELDS.get(name, {}).items()},
                     }
                 )
             out.append(
@@ -228,9 +281,17 @@ class KeyStore:
             self._load(cipher, name, stored.get(name, {}))
         self._changed()
 
+    @staticmethod
+    def _models(name, item):
+        chosen = item.get("models") if isinstance(item, dict) and isinstance(item.get("models"), dict) else {}
+        return {f: chosen.get(f) or default() for f, (_, default) in KEY_FIELDS.get(name, {}).items()}
+
     def _load(self, cipher, name, entry):
         self.unreadable.discard(name)
         active = self._active(name, entry)
+        item = next((i for i in self._items(entry) if i["id"] == active), None)
+        if name in KEY_FIELDS:
+            pr.KEY_MODELS[name] = self._models(name, item) if item else {}
         if active is None:
             os.environ.pop(name, None)
             return
@@ -293,6 +354,36 @@ class KeyStore:
             entry["active"] = ident
 
         self._update(name, change)
+
+    def set_model(self, name, ident, field, model):
+        def change(entry):
+            item = next((i for i in entry["items"] if i["id"] == ident), None)
+            if item is None or field not in KEY_FIELDS.get(name, {}):
+                raise LookupError
+            catalog = item.get("catalog") if isinstance(item.get("catalog"), dict) else {}
+            offered = catalog.get(field) or []
+            if model not in offered and model != KEY_FIELDS[name][field][1]():
+                raise KeyError(model)
+            item["models"] = {**(item.get("models") or {}), field: model}
+
+        self._update(name, change)
+
+    def set_catalog(self, name, ident, catalog):
+        def change(entry):
+            item = next((i for i in entry["items"] if i["id"] == ident), None)
+            if item is None:
+                raise LookupError
+            item["catalog"] = catalog
+            item["fetched"] = int(time.time())
+
+        self._update(name, change)
+
+    def value_of(self, name, ident):
+        entry = self._read()["names"].get(name, {})
+        item = next((i for i in self._items(entry) if i["id"] == ident), None)
+        if item is None:
+            raise LookupError
+        return self._open(self.cipher(), name, item)
 
     def relabel(self, name, ident, label):
         def change(entry):
@@ -369,6 +460,8 @@ def keys_router(*, origin, owner, store):
             "select": {"action", "name", "id"},
             "label": {"action", "name", "id", "label"},
             "remove": {"action", "name", "id"},
+            "model": {"action", "name", "id", "field", "model"},
+            "models": {"action", "name", "id"},
         }
         if not isinstance(body, dict) or body.get("action") not in fields:
             raise HTTPException(400)
@@ -401,17 +494,36 @@ def keys_router(*, origin, owner, store):
                 store.select(name, ident)
             elif action == "label":
                 store.relabel(name, ident, label)
+            elif action == "model":
+                field, model = body.get("field"), body.get("model")
+                if not (isinstance(field, str) and isinstance(model, str) and MODEL.fullmatch(model)):
+                    raise HTTPException(400)
+                store.set_model(name, ident, field, model)
+            elif action == "models":
+                if name not in MODEL_URLS:
+                    raise HTTPException(400)
+                value = store.value_of(name, ident)
+                try:
+                    catalog = await fetch_models(name, value)
+                except Exception:
+                    # Never echo the provider's answer: it could contain the key.
+                    raise HTTPException(502, "The provider did not return a model list.")
+                store.set_catalog(name, ident, catalog)
             else:
                 store.remove(name, ident)
+        except KeyError:
+            raise HTTPException(400, "Model not offered for this key.")
         except LookupError:
             raise HTTPException(404)
+        except (InvalidTag, TypeError):
+            raise HTTPException(409, "The key cannot be read. Add it again.")
         except ValueError as exc:
             if "too large" in str(exc):
                 raise HTTPException(413, "Key storage is full.")
             raise HTTPException(503, "Unable to write private key storage")
         except OSError:
             raise HTTPException(503, "Unable to write private key storage")
-        if action != "label":
+        if action not in ("label", "models"):
             # Do not reuse chat context that may have been built with another credential.
             pr.history.clear()
         log.info(

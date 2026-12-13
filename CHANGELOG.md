@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- Model choice per key: each key keeps its own models, fetched from the provider with that key; switching the active key switches its models. / Modelkeuze per sleutel, opgehaald bij de dienst.
 - The studio choices (agent, mode, speech, language, voice) and the Settings language are kept on the server, so every device starts the same. The Realtime relay to the chosen agent is called "OpenAI Live". GPT as an agent needs its own OPENAI_CHAT_KEY; the voice key (OPENAI_API_KEY) is never used for agent tasks. / Studiokeuzes en taal staan op de server en gelden op elk apparaat.
 - Settings: AI providers show their connection (API key, OAuth, MCP; Muse also local SDK, with chat choice); voices offer Whisper model size with in-app download, OpenAI speech and Realtime models, and Piper pace. Stored in preferences.json, also snapshotted by the updater. / Instellingen: koppeling per AI-aanbieder en opties per stem.
 - Settings lists each service once, as a collapsible line; keys (several per key name, named, one active), OAuth sign-in and model sit inside the service. Keys are stored encrypted, readable by the signed-in owner, and need no authenticator code. The updater also snapshots keys.json. / Instellingen toont elke dienst één keer, inklapbaar; sleutels (meerdere, met naam, één actief), OAuth en model staan bij de dienst. Versleuteld opgeslagen, zichtbaar voor de eigenaar, zonder authenticator-code.

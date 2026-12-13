@@ -245,11 +245,6 @@ def _inventory(oidc, incoming):
         "audio",
         "configured" if b.key else "missing",
         env=["OPENAI_API_KEY"],
-        id="pref:openai",
-        options=[
-            _option("openai", "stt_model", [_choice(v) for v in rp.OPENAI_STT]),
-            _option("openai", "realtime_model", [_choice(v) for v in rp.OPENAI_REALTIME]),
-        ],
     )
     add("inbound", "MCP · HTTP", "inbound", "configured" if incoming else "missing")
     add("identity", "ChatGPT", "oidc", "configured" if oidc else "missing")

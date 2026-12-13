@@ -305,6 +305,18 @@ class InvalidLogin(Exception):
     pass
 
 
+def confirm_code(req: Request, code):
+    """Require a fresh, unused authenticator code from the active owner session."""
+    auth = req.app.state.auth
+    with auth.attempt(req, "confirm") as (db, owner, session):
+        if not session or session["phase"] != "active":
+            raise HTTPException(401, "Please sign in again.")
+        counter = otp_counter(auth.seed(owner), code)
+        if counter <= owner["last_counter"]:
+            raise InvalidLogin
+        db.execute("UPDATE owner SET last_counter=?", (counter,))
+
+
 @router.post("/auth/password")
 def password(req: Request, response: Response, data: dict):
     req.app.state.auth.primary(req, response, data=data)

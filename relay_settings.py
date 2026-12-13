@@ -104,12 +104,16 @@ def _inventory(oidc, incoming):
     def add(kind, label, setup, status, **other):
         items.append(dict(kind=kind, label=label, setup=setup, status=status, **other))
 
-    add(
-        "chat",
-        "Muse",
-        "muse",
-        "unverified" if shutil.which("musegadget") else "missing",
-    )
+    if os.getenv("MUSE_MCP_URL"):
+        muse = "configured" if (os.getenv("MUSE_MCP_SECRET") or os.getenv("MUSE_MCP_SECRET_FILE")) else "key"
+        add("chat", "Muse", "musemcp", muse)
+    else:
+        add(
+            "chat",
+            "Muse",
+            "muse",
+            "unverified" if shutil.which("musegadget") else "missing",
+        )
     add(
         "chat",
         "Muse Live",

@@ -22,9 +22,12 @@ def configured():
 
 
 def _secret():
+    stored = os.getenv("MUSE_MCP_SECRET")
+    if stored:
+        return stored.strip()
     path = os.getenv("MUSE_MCP_SECRET_FILE")
     if not path:
-        raise Problem("Set MUSE_MCP_SECRET_FILE for muse-mcp.")
+        raise Problem("Add the muse-mcp secret in Settings.")
     try:
         value = Path(path).read_text(encoding="utf-8").strip()
     except OSError as exc:

@@ -1,3 +1,4 @@
+import os
 import asyncio
 import json
 import secrets
@@ -122,6 +123,25 @@ class Web(WebFixture):
             )
             self.assertEqual(r.status_code, 200, r.text)
             self.assertEqual(r.json()["result"]["content"][0]["text"], "Demo · Hi")
+
+
+class Keys(WebFixture):
+    def test_key_needs_fresh_code(self):
+        self.login()
+        fake = "sk-test-" + "y" * 24
+        body = {"name": "OPENAI_API_KEY", "value": fake}
+        with patch.object(b, "demo", False), patch.dict("os.environ", {}, clear=False):
+            used = self.otp.now()
+            r = self.client.post("/api/keys", json={**body, "code": used})
+            self.assertEqual(r.status_code, 403, r.text)  # code already used for sign-in
+            fresh = self.otp.at(self.otp_now() + 30)
+            r = self.client.post("/api/keys", json={**body, "code": fresh})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(os.environ["OPENAI_API_KEY"], fake)
+            listing = self.client.get("/api/keys")
+            self.assertNotIn(fake, listing.text)
+            r = self.client.post("/api/keys", json={**body, "code": fresh})
+            self.assertEqual(r.status_code, 403)  # replay refused
 
 
 class Routes(unittest.IsolatedAsyncioTestCase):

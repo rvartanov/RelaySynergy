@@ -82,6 +82,15 @@ class SettingsTests(unittest.TestCase):
     def write(self, **payload):
         return self.client.post(URL, json={"id": self.id, **payload}, headers=HEADERS)
 
+    def test_removed_route_is_skipped(self):
+        ident = self.id
+        providers.routes.pop("API")
+        r = self.client.get(URL)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn(ident, [i.get("id") for i in r.json()["services"]])
+        r = self.client.post(URL, json={"id": ident, "model": "other"}, headers=HEADERS)
+        self.assertEqual(r.status_code, 400)
+
     def test_owner_and_origin(self):
         self.owner = False
         self.assertEqual(self.client.get(URL).status_code, 401)

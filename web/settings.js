@@ -11,7 +11,7 @@ const group = {
   chat: "agents", anthropic: "agents", audio: "speech", stt: "speech",
   tts: "speech", eleven: "speech", inbound: "tools", mcp: "tools", identity: "tools",
 };
-let active = "all", data, busy = false;
+let active = "all", data, keys, busy = false;
 
 function node(tag, label, cls) {
   const el = document.createElement(tag);
@@ -37,6 +37,8 @@ function status(item) {
 
 function explanation(item) {
   const setup = {
+    musemcp: t("Muse through the muse-mcp service on this server. Add its secret under Keys if it is missing.",
+      "Muse via de muse-mcp-dienst op deze server. Ontbreekt het geheim, vul het dan in bij Sleutels."),
     muse: t("Install Muse Gadget SDK and pair on the server. Check pairing with musegadget doctor.",
       "Installeer Muse Gadget SDK en koppel op de server. Controleer met musegadget doctor."),
     native: t("Requires a paired Python SDK, MUSE_VM_ID and voice admission from Muse.",
@@ -151,6 +153,58 @@ function card(item) {
   return el;
 }
 
+const keyLabels = {
+  OPENAI_API_KEY: "OpenAI API", ANTHROPIC_API_KEY: "Anthropic API", ELEVENLABS_KEY: "ElevenLabs",
+  HERMES_KEY: "Hermes", MUSE_MCP_SECRET: "muse-mcp",
+};
+
+function keySection() {
+  const section = node("section"), list = node("div", undefined, "cards");
+  section.append(node("h2", t("Keys", "Sleutels")));
+  section.append(node("p", t(
+    "Keys are stored encrypted on this server and never shown again. Saving or removing one asks for a new code from your authenticator app.",
+    "Sleutels worden versleuteld op deze server bewaard en nooit meer getoond. Opslaan of verwijderen vraagt een nieuwe code uit je authenticator-app."), "meta"));
+  for (const k of keys.keys) {
+    const el = node("article"), top = node("div", undefined, "head");
+    const state = k.source === "unreadable" ? t("Unreadable, enter again", "Onleesbaar, opnieuw invullen")
+      : k.source === "app" ? t("Saved in app", "Opgeslagen in app")
+      : k.source === "server" ? t("Set on server", "Ingesteld op server") : t("Not set", "Niet ingesteld");
+    top.append(node("h3", keyLabels[k.name] || k.name), node("span", state, k.source && k.source !== "unreadable" ? "status" : "status todo"));
+    el.append(top, node("p", k.name, "meta"));
+    if (k.updated) el.append(node("p", t("Changed ", "Gewijzigd ") + new Date(k.updated * 1000).toLocaleString(dutch ? "nl-NL" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }), "meta"));
+    if (!keys.demo) {
+      const form = node("form", undefined, "choices");
+      const valueLabel = node("label", t("New key", "Nieuwe sleutel")), value = node("input");
+      value.type = "password"; value.autocomplete = "off"; value.spellcheck = false; value.maxLength = 4096;
+      valueLabel.append(value);
+      const codeLabel = node("label", t("Code", "Code")), code = node("input");
+      code.inputMode = "numeric"; code.autocomplete = "one-time-code"; code.pattern = "[0-9]{6}"; code.maxLength = 6; code.required = true;
+      codeLabel.append(code);
+      const save = node("button", t("Save", "Opslaan"));
+      form.append(valueLabel, codeLabel, save);
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        if (!value.value) return;
+        const body = { name: k.name, value: value.value.trim(), code: code.value };
+        value.value = "";
+        load(null, body);
+      };
+      el.append(form);
+      if (k.source === "app" || k.source === "unreadable") {
+        const remove = node("button", t("Remove from app", "Uit app verwijderen"), "forget");
+        remove.onclick = () => {
+          const c = prompt(t("Code from your authenticator app to remove this key:", "Code uit je authenticator-app om deze sleutel te verwijderen:"));
+          if (c) load(null, { name: k.name, value: null, code: c.trim() });
+        };
+        el.append(remove);
+      }
+    }
+    list.append(el);
+  }
+  section.append(list);
+  return section;
+}
+
 function render() {
   document.documentElement.lang = dutch ? "nl" : "en";
   $("title").textContent = t("Connections", "Koppelingen");
@@ -160,8 +214,8 @@ function render() {
   $("subtitle").textContent = t("These checks read local configuration only. No messages, audio or test calls are sent.",
     "Deze controle leest alleen de lokale instellingen. Er worden geen berichten, audio of testverzoeken verstuurd.");
   $("refresh").textContent = t("Refresh", "Verversen");
-  $("footer").textContent = t("Add trusted providers, MCP tools and credentials on the server, then restart. Changes take effect on the next request and clear this provider’s local chat context across sessions.",
-    "Voeg vertrouwde diensten, MCP-tools en sleutels op de server toe en herstart. Wijzigingen gelden vanaf het volgende verzoek en wissen de lokale chatcontext voor deze dienst in alle sessies.");
+  $("footer").textContent = t("Add keys under Keys; add trusted providers and MCP tools on the server, then restart. Changes take effect on the next request and clear this provider’s local chat context across sessions.",
+    "Vul sleutels in bij Sleutels; voeg vertrouwde diensten en MCP-tools op de server toe en herstart. Wijzigingen gelden vanaf het volgende verzoek en wissen de lokale chatcontext voor deze dienst in alle sessies.");
   $("actions").hidden = !data;
   $("services").replaceChildren();
   $("categories").replaceChildren();
@@ -171,6 +225,7 @@ function render() {
   const titles = {
     all: t("All", "Alles"), agents: t("AI agents", "AI-agents"),
     speech: t("Speech & voices", "Spraak en stemmen"), tools: t("MCP & sign-in", "MCP en inloggen"),
+    keys: t("Keys", "Sleutels"),
   };
   for (const [id, title] of Object.entries(titles)) {
     const button = node("button", title);
@@ -182,6 +237,7 @@ function render() {
     };
     $("categories").append(button);
     if (id === "all" || (active !== "all" && active !== id)) continue;
+    if (id === "keys") { if (keys) $("services").append(keySection()); continue; }
     const section = node("section"), list = node("div", undefined, "cards");
     section.append(node("h2", title), list);
     for (const item of data.services) if (group[item.kind] === id) list.append(card(item));
@@ -189,13 +245,20 @@ function render() {
   }
 }
 
-async function load(body) {
+async function load(body, keyBody) {
   if (busy) return;
   busy = true;
   $("actions").inert = $("services").inert = $("switch").disabled = true;
   $("notice").dataset.error = "false";
   $("notice").textContent = t("Checking…", "Controleren…");
   try {
+    if (keyBody) {
+      const response = await fetch("/api/keys", {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
+        body: JSON.stringify(keyBody),
+      });
+      if (!response.ok) throw response;
+    }
     if (body) {
       const response = await fetch("/api/settings", {
         method: "POST", headers: { "Content-Type": "application/json", "X-Relay": "1" },
@@ -206,14 +269,22 @@ async function load(body) {
     const response = await fetch("/api/settings", { cache: "no-store" });
     if (!response.ok) throw response;
     data = await response.json();
+    const keyResponse = await fetch("/api/keys", { cache: "no-store" });
+    keys = keyResponse.ok ? await keyResponse.json() : null;
     render();
-    $("notice").textContent = body ? t("Saved.", "Opgeslagen.") : "";
+    $("notice").textContent = body || keyBody ? t("Saved.", "Opgeslagen.") : "";
   } catch (e) {
     if (e.status === 401) {
       data = null;
       render();
       $("notice").replaceChildren(node("a", t("Sign in to manage connections", "Log in om koppelingen te beheren")));
       $("notice").firstChild.href = "/";
+    } else if (keyBody && e.status === 403) {
+      $("notice").dataset.error = "true";
+      $("notice").textContent = t("Code not accepted. Wait for a new code and try again.", "Code niet geaccepteerd. Wacht op een nieuwe code en probeer opnieuw.");
+    } else if (keyBody && e.status === 400) {
+      $("notice").dataset.error = "true";
+      $("notice").textContent = t("Key not accepted. Paste it without spaces or line breaks.", "Sleutel niet geaccepteerd. Plak hem zonder spaties of regeleinden.");
     } else {
       $("notice").dataset.error = "true";
       $("notice").textContent = t("Could not confirm settings. Refresh before retrying.", "Instellingen niet bevestigd. Ververs voor je het opnieuw probeert.");

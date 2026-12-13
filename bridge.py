@@ -58,7 +58,8 @@ async def ask(text, agent="Muse", channel="web"):
         if not exe:
             raise Problem("Install Muse Gadget SDK and pair this host.")
         p = await asyncio.create_subprocess_exec(
-            exe, "send-user-msg", "--wait", "90", "-", stdin=-1, stdout=-1, stderr=-3
+            exe, "send-user-msg", "--wait", "90", "-", stdin=-1, stdout=-1, stderr=-3,
+            env=pr.child_env(),
         )
         try:
             out, _ = await asyncio.wait_for(p.communicate(text.encode()), 125)

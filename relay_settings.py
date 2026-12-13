@@ -190,7 +190,7 @@ def _inventory(oidc, incoming):
         "unverified" if b.vm and installed("musegadget") else "missing",
     )
     for label, setup, name in (
-        ("GPT", "gpt", "OPENAI_API_KEY"),
+        ("GPT", "gpt", "OPENAI_CHAT_KEY"),
         ("Claude", "claude", "ANTHROPIC_API_KEY"),
         ("Hermes", "hermes", "HERMES_KEY"),
     ):

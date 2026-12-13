@@ -15,6 +15,7 @@ import httpx
 from dotenv import load_dotenv
 from websockets.asyncio.client import connect
 
+import muse_mcp
 import providers as pr
 from providers import Problem
 
@@ -51,6 +52,8 @@ async def ask(text, agent="Muse", channel="web"):
     if lock.locked():
         raise Problem("Main chat busy. Wait before sending.")
     async with lock:
+        if muse_mcp.configured():
+            return await muse_mcp.ask(text)
         exe = shutil.which("musegadget")
         if not exe:
             raise Problem("Install Muse Gadget SDK and pair this host.")

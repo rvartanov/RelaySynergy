@@ -126,6 +126,17 @@ class OwnerAuth:
         )
 
     def cipher(self):
+        return AESGCM(self._raw_key())
+
+    def subcipher(self, info: bytes):
+        """A separate key for another purpose, derived from auth.key with HKDF."""
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+        derived = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info)
+        return AESGCM(derived.derive(self._raw_key()))
+
+    def _raw_key(self):
         path = self.key_path
         if (
             not path
@@ -136,7 +147,7 @@ class OwnerAuth:
         key = path.read_bytes()
         if len(key) != 32:
             raise ValueError("auth.key must contain 32 raw random bytes")
-        return AESGCM(key)
+        return key
 
     def provision(self, username, password, seed, code, recover=False):
         if not re.fullmatch(r"[A-Za-z0-9._@+-]{1,128}", username):

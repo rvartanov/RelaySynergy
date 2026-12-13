@@ -145,7 +145,7 @@ app.state.auth = auth.OwnerAuth.configured(Path(__file__).resolve().parent)
 app.state.oauth_pending = {}
 app.include_router(auth.router)
 key_store = relay_keys.KeyStore(
-    lambda: app.state.auth.db.parent / "keys.json", lambda: app.state.auth.cipher()
+    lambda: app.state.auth.db.parent / "keys.json", lambda: app.state.auth.subcipher(b"relaysynergy-keys")
 )
 server_keys = {n: b.env(n) for n in relay_keys.names() if b.env(n)}
 try:

@@ -22,6 +22,10 @@ def configured():
 
 
 def _secret():
+    import providers
+
+    if "MUSE_MCP_SECRET" in providers.BLOCKED_KEYS:
+        raise Problem("The stored muse-mcp secret is unreadable. Enter it again in Settings.")
     value = os.getenv("MUSE_MCP_SECRET", "").strip()
     if value:
         return valid_secret(value)

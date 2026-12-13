@@ -39,6 +39,7 @@ class KeyTests(unittest.TestCase):
             patch.object(providers, "history", {("s", "API"): ["old"]}),
             patch.object(providers, "routes", deepcopy({"API": {"kind": "chat", "key": "CUSTOM_KEY"}})),
             patch.object(providers, "BUILTIN", {}),
+            patch.object(providers, "BLOCKED_KEYS", set()),
         ):
             p.start()
             self.addCleanup(p.stop)
@@ -159,6 +160,32 @@ class KeyTests(unittest.TestCase):
     def test_settings_page_has_keys_category(self):
         js = (Path(relay_keys.__file__).parent / "web" / "settings.js").read_text()
         self.assertIn('keys: t("Keys", "Sleutels")', js)
+
+    def test_unreadable_muse_secret_blocks_file_fallback(self):
+        import muse_mcp
+        from providers import Problem
+
+        providers.BLOCKED_KEYS.add("MUSE_MCP_SECRET")
+        self.addCleanup(providers.BLOCKED_KEYS.discard, "MUSE_MCP_SECRET")
+        with patch.dict(os.environ, {"MUSE_MCP_SECRET_FILE": "/nonexistent"}), self.assertRaises(Problem) as ctx:
+            muse_mcp._secret()
+        self.assertIn("unreadable", str(ctx.exception))
+
+    def test_corrupt_store_switches_keys_off(self):
+        self.store.path.write_text("not json")
+        self.store.path.chmod(0o600)
+        os.environ["OPENAI_API_KEY"] = "server-value-5678"
+        with self.assertRaises(ValueError):
+            self.store.apply()
+        self.assertNotIn("OPENAI_API_KEY", os.environ)
+        self.assertIn("OPENAI_API_KEY", providers.BLOCKED_KEYS)
+        providers.BLOCKED_KEYS.clear()
+
+    def test_stale_stored_name_can_be_removed(self):
+        self.post({"name": "CUSTOM_KEY", "value": FAKE, "code": "123456"})
+        providers.routes.clear()
+        self.assertEqual(self.post({"name": "CUSTOM_KEY", "value": None, "code": "123456"}).status_code, 200)
+        self.assertEqual(self.post({"name": "CUSTOM_KEY", "value": FAKE, "code": "123456"}).status_code, 400)
 
     def test_demo_is_read_only(self):
         with patch.object(bridge, "demo", True):

@@ -68,7 +68,11 @@ class KeyStore:
         self._path = path if callable(path) else (lambda: Path(path))
         self.cipher = cipher  # callable returning an AESGCM instance
         self.source = {}  # name -> "app" when set from Settings
-        self.unreadable = set()  # stored but cannot be decrypted (e.g. auth.key replaced)
+
+    @property
+    def unreadable(self):
+        """Stored but cannot be decrypted (e.g. auth.key replaced); never fall back."""
+        return pr.BLOCKED_KEYS
 
     @property
     def path(self):
@@ -121,9 +125,24 @@ class KeyStore:
         }
 
     def apply(self):
-        """Load stored keys into the environment; stored keys win over .env."""
-        cipher = self.cipher()
-        for name, item in self._read().items():
+        """Load stored keys into the environment; stored keys win over .env.
+
+        If the store itself cannot be read, every manageable key is switched off
+        rather than silently falling back to other credentials.
+        """
+        try:
+            cipher = self.cipher()
+            stored = self._read()
+        except (OSError, ValueError, TypeError):
+            if not self.path.exists():
+                self._changed()
+                return
+            for name in names():
+                os.environ.pop(name, None)
+                self.unreadable.add(name)
+            self._changed()
+            raise
+        for name, item in stored.items():
             if name not in names() or not isinstance(item, dict):
                 continue
             try:
@@ -154,6 +173,12 @@ class KeyStore:
         self.source[name] = "app"
         self.unreadable.discard(name)
         self._changed()
+
+    def stored_names(self):
+        try:
+            return set(self._read())
+        except (OSError, ValueError):
+            return set()
 
     def remove(self, name, fallback=None):
         data = self._read()
@@ -220,7 +245,9 @@ def keys_router(*, origin, owner, confirm, store, server_values):
         if not isinstance(body, dict) or set(body) - {"name", "value", "code"}:
             raise HTTPException(400)
         name, value, code = body.get("name"), body.get("value"), body.get("code")
-        if name not in names() or not (value is None or isinstance(value, str)):
+        if not isinstance(name, str) or not (value is None or isinstance(value, str)):
+            raise HTTPException(400)
+        if name not in names() and not (value is None and name in store.stored_names()):
             raise HTTPException(400)
         if value is not None and not VALUE.fullmatch(value):
             raise HTTPException(400, "Paste the key without spaces or line breaks.")

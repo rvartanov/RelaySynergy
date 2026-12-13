@@ -35,6 +35,7 @@ tokens = {}
 history = defaultdict(list)
 locks = defaultdict(asyncio.Lock)
 BUILTIN = {}
+BLOCKED_KEYS = set()  # filled by relay_keys: stored keys that cannot be read
 
 
 def refresh_builtin():
@@ -64,7 +65,7 @@ def refresh_builtin():
             kind="chat",
             url=env("HERMES_URL"),
             model=env("HERMES_MODEL", "hermes-agent"),
-            key="HERMES_KEY" if env("HERMES_KEY") else None,
+            key="HERMES_KEY" if env("HERMES_KEY") or "HERMES_KEY" in BLOCKED_KEYS else None,
         )
     for name in list(BUILTIN):
         if name not in wanted and routes.get(name) is BUILTIN[name]:
@@ -81,7 +82,10 @@ def refresh_builtin():
 
 refresh_builtin()
 
-CHILD_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "XDG_RUNTIME_DIR")
+CHILD_ENV = (
+    "PATH", "HOME", "USER", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "LD_LIBRARY_PATH",
+    "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+)
 
 
 def child_env():

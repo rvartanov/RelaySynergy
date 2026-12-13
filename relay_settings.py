@@ -191,6 +191,8 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
             if re.fullmatch(r"route[0-9]+", key)
         }
         for ident, (name, options) in catalog.items():
+            if name not in pr.routes:  # a built-in route whose key was removed
+                continue
             r = pr.routes[name]
             oauth = "oauth" in r
             key = r.get("key")
@@ -247,6 +249,7 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
             not isinstance(body, dict)
             or not isinstance(body.get("id"), str)
             or body["id"] not in catalog
+            or catalog[body["id"]][0] not in pr.routes
         ):
             raise HTTPException(400)
         ident = body.pop("id")

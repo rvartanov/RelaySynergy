@@ -23,3 +23,7 @@ Volg [de upgrade- en terugvalinstructies](docs/upgrades.md). Werk als de bestaan
 ## Status
 
 Lokale tests gebruiken fictieve accounts en gesprekken. Een werkende mock is geen bevestiging van een echte OAuth-koppeling, Muse-pairing of browsermicrofoon. Zie de [productiechecklist](docs/production-readiness.md) voor de resterende controles. Meld problemen privé bij de beheerder.
+
+## Licentie
+
+MIT, zie [LICENSE](LICENSE).

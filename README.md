@@ -72,3 +72,7 @@ Use a local agent such as Ollama for a fully local chain after the model downloa
 Anyone with bridge access can instruct enabled agents, including tools with side effects. Keep approval controls enabled in those agents. Use typed messages for consequential actions. Never expose the server directly to the internet. Configure only destinations you trust. Audio goes to selected speech services and messages to the chosen agent. API chat history is held in memory for up to 20 messages per agent per channel, shared by that owner's tabs. Clear local chat clears the visible transcript and web context for that agent. Remote histories and agent actions remain. Sign-out clears provider tokens. Restart clears memory.
 
 Run `.venv/bin/python -m unittest discover -v`. The optional local audio test runs when PIPER_TEST_MODEL is set to an English .onnx path and the local dependencies are available. Cloud routing tests use mocks. No paired Muse hardware, paid provider account or OAuth registration is included. This project is independent of the providers.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

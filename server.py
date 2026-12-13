@@ -222,6 +222,7 @@ async def guard(req, call_next):
     r = await call_next(req)
     r.headers["Cache-Control"] = "no-store"
     r.headers["Referrer-Policy"] = "no-referrer"
+    r.headers["X-Robots-Tag"] = "noindex, nofollow"
     r.headers["X-Content-Type-Options"] = "nosniff"
     if origin.startswith("https:"):
         r.headers["Strict-Transport-Security"] = "max-age=31536000"

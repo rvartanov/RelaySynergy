@@ -103,6 +103,7 @@ class OwnerTests(test_relay.WebFixture):
             ):
                 self.assertIn(attr, r.headers["set-cookie"])
             self.assertEqual(r.headers["x-content-type-options"], "nosniff")
+            self.assertEqual(r.headers["x-robots-tag"], "noindex, nofollow")
             self.assertEqual(r.headers["cache-control"], "no-store")
             self.assertIn(
                 "frame-ancestors 'none'", r.headers["content-security-policy"]

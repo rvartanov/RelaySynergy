@@ -38,6 +38,7 @@ class KeyTests(unittest.TestCase):
             patch.object(bridge, "key", None),
             patch.object(providers, "history", {("s", "API"): ["old"]}),
             patch.object(providers, "routes", deepcopy({"API": {"kind": "chat", "key": "CUSTOM_KEY"}})),
+            patch.object(providers, "BUILTIN", {}),
         ):
             p.start()
             self.addCleanup(p.stop)
@@ -122,6 +123,42 @@ class KeyTests(unittest.TestCase):
         self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"})
         self.post({"name": "OPENAI_API_KEY", "value": None, "code": "123456"})
         self.assertNotIn("OPENAI_API_KEY", os.environ)
+
+    def test_unreadable_key_is_switched_off_not_replaced(self):
+        self.post({"name": "ANTHROPIC_API_KEY", "value": FAKE, "code": "123456"})
+        self.key = AESGCM(secrets.token_bytes(32))  # auth key replaced
+        os.environ["ANTHROPIC_API_KEY"] = "server-value-1234"
+        self.store.apply()
+        self.assertNotIn("ANTHROPIC_API_KEY", os.environ)
+        keys = {k["name"]: k["source"] for k in self.client.get("/api/keys").json()["keys"]}
+        self.assertEqual(keys["ANTHROPIC_API_KEY"], "unreadable")
+        self.post({"name": "ANTHROPIC_API_KEY", "value": FAKE, "code": "123456"})
+        keys = {k["name"]: k["source"] for k in self.client.get("/api/keys").json()["keys"]}
+        self.assertEqual(keys["ANTHROPIC_API_KEY"], "app")
+
+    def test_storage_limit(self):
+        with patch.object(relay_keys, "LIMIT", 200):
+            self.assertEqual(self.post({"name": "OPENAI_API_KEY", "value": "k" * 300, "code": "123456"}).status_code, 413)
+        self.assertNotIn("OPENAI_API_KEY", os.environ)
+
+    def test_builtin_route_follows_key(self):
+        self.assertNotIn("GPT", providers.routes)
+        self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"})
+        self.assertEqual(providers.routes["GPT"]["key"], "OPENAI_API_KEY")
+        self.post({"name": "OPENAI_API_KEY", "value": None, "code": "123456"})
+        self.assertNotIn("GPT", providers.routes)
+
+    def test_helpers_get_no_keys(self):
+        self.post({"name": "OPENAI_API_KEY", "value": FAKE, "code": "123456"})
+        self.assertNotIn(FAKE, providers.child_env().values())
+        self.assertNotIn("ANTHROPIC_API_KEY", providers.child_env())
+
+    def test_muse_secret_length(self):
+        self.assertEqual(self.post({"name": "MUSE_MCP_SECRET", "value": "m" * 20, "code": "123456"}).status_code, 400)
+
+    def test_settings_page_has_keys_category(self):
+        js = (Path(relay_keys.__file__).parent / "web" / "settings.js").read_text()
+        self.assertIn('keys: t("Keys", "Sleutels")', js)
 
     def test_demo_is_read_only(self):
         with patch.object(bridge, "demo", True):

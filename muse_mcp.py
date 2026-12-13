@@ -22,9 +22,9 @@ def configured():
 
 
 def _secret():
-    stored = os.getenv("MUSE_MCP_SECRET")
-    if stored:
-        return stored.strip()
+    value = os.getenv("MUSE_MCP_SECRET", "").strip()
+    if value:
+        return valid_secret(value)
     path = os.getenv("MUSE_MCP_SECRET_FILE")
     if not path:
         raise Problem("Add the muse-mcp secret in Settings.")
@@ -32,8 +32,12 @@ def _secret():
         value = Path(path).read_text(encoding="utf-8").strip()
     except OSError as exc:
         raise Problem("muse-mcp secret file is not readable.") from exc
-    if len(value) < 32:
-        raise Problem("muse-mcp secret is too short.")
+    return valid_secret(value)
+
+
+def valid_secret(value):
+    if not 32 <= len(value) <= 4096 or any(c.isspace() for c in value):
+        raise Problem("muse-mcp secret must be 32 or more characters without spaces.")
     return value
 
 

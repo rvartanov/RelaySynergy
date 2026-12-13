@@ -166,9 +166,10 @@ function keySection() {
     "Sleutels worden versleuteld op deze server bewaard en nooit meer getoond. Opslaan of verwijderen vraagt een nieuwe code uit je authenticator-app."), "meta"));
   for (const k of keys.keys) {
     const el = node("article"), top = node("div", undefined, "head");
-    const state = k.source === "app" ? t("Saved in app", "Opgeslagen in app")
+    const state = k.source === "unreadable" ? t("Unreadable, enter again", "Onleesbaar, opnieuw invullen")
+      : k.source === "app" ? t("Saved in app", "Opgeslagen in app")
       : k.source === "server" ? t("Set on server", "Ingesteld op server") : t("Not set", "Niet ingesteld");
-    top.append(node("h3", keyLabels[k.name] || k.name), node("span", state, k.source ? "status" : "status todo"));
+    top.append(node("h3", keyLabels[k.name] || k.name), node("span", state, k.source && k.source !== "unreadable" ? "status" : "status todo"));
     el.append(top, node("p", k.name, "meta"));
     if (k.updated) el.append(node("p", t("Changed ", "Gewijzigd ") + new Date(k.updated * 1000).toLocaleString(dutch ? "nl-NL" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }), "meta"));
     if (!keys.demo) {
@@ -189,7 +190,7 @@ function keySection() {
         load(null, body);
       };
       el.append(form);
-      if (k.source === "app") {
+      if (k.source === "app" || k.source === "unreadable") {
         const remove = node("button", t("Remove from app", "Uit app verwijderen"), "forget");
         remove.onclick = () => {
           const c = prompt(t("Code from your authenticator app to remove this key:", "Code uit je authenticator-app om deze sleutel te verwijderen:"));
@@ -224,6 +225,7 @@ function render() {
   const titles = {
     all: t("All", "Alles"), agents: t("AI agents", "AI-agents"),
     speech: t("Speech & voices", "Spraak en stemmen"), tools: t("MCP & sign-in", "MCP en inloggen"),
+    keys: t("Keys", "Sleutels"),
   };
   for (const [id, title] of Object.entries(titles)) {
     const button = node("button", title);

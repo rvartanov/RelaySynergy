@@ -34,36 +34,59 @@ if not isinstance(routes, dict) or len(routes) > 64:
 tokens = {}
 history = defaultdict(list)
 locks = defaultdict(asyncio.Lock)
-if env("OPENAI_API_KEY"):
-    routes.setdefault(
-        "GPT",
-        dict(
+BUILTIN = {}
+
+
+def refresh_builtin():
+    """(Re)create the built-in routes from the current environment.
+
+    Keys entered in Settings change the environment at run time, so the
+    built-in GPT, Claude and Hermes routes follow it. Routes from the
+    operator's provider file always win and are never touched here.
+    """
+    wanted = {}
+    if env("OPENAI_API_KEY"):
+        wanted["GPT"] = dict(
             kind="chat",
             url="https://api.openai.com/v1/chat/completions",
             model=env("OPENAI_CHAT_MODEL", "gpt-4.1-mini"),
             key="OPENAI_API_KEY",
-        ),
-    )
-if env("ANTHROPIC_API_KEY"):
-    routes.setdefault(
-        "Claude",
-        dict(
+        )
+    if env("ANTHROPIC_API_KEY"):
+        wanted["Claude"] = dict(
             kind="anthropic",
             url="https://api.anthropic.com/v1/messages",
             model=env("CLAUDE_MODEL", "claude-sonnet-4-6"),
             key="ANTHROPIC_API_KEY",
-        ),
-    )
-if env("HERMES_URL"):
-    routes.setdefault(
-        "Hermes",
-        dict(
+        )
+    if env("HERMES_URL"):
+        wanted["Hermes"] = dict(
             kind="chat",
             url=env("HERMES_URL"),
             model=env("HERMES_MODEL", "hermes-agent"),
             key="HERMES_KEY" if env("HERMES_KEY") else None,
-        ),
-    )
+        )
+    for name in list(BUILTIN):
+        if name not in wanted and routes.get(name) is BUILTIN[name]:
+            routes.pop(name)
+            BUILTIN.pop(name)
+    for name, route in wanted.items():
+        current = routes.get(name)
+        if current is None or current is BUILTIN.get(name):
+            if current is not None:
+                route = {**route, **{k: v for k, v in current.items() if k == "model"}}
+            routes[name] = route
+            BUILTIN[name] = route
+
+
+refresh_builtin()
+
+CHILD_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "XDG_RUNTIME_DIR")
+
+
+def child_env():
+    """Environment for helper programs: never the service's keys."""
+    return {k: os.environ[k] for k in CHILD_ENV if k in os.environ}
 
 
 def check_url(url):
@@ -226,7 +249,9 @@ piper = json.loads(env("PIPER_VOICES") or "{}")
 
 
 async def run_audio(args, data):
-    p = await asyncio.create_subprocess_exec(*args, stdin=-1, stdout=-1, stderr=-3)
+    p = await asyncio.create_subprocess_exec(
+        *args, stdin=-1, stdout=-1, stderr=-3, env=child_env()
+    )
     try:
         output, _ = await asyncio.wait_for(p.communicate(data), 90)
     finally:

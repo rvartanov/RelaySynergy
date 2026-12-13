@@ -31,17 +31,31 @@ FIXED = (
     "MUSE_MCP_SECRET",
 )
 VALUE = re.compile(r"[\x21-\x7e]{8,4096}")
+LIMIT = 262144
 NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,127}")
 log = logging.getLogger("uvicorn.error")
 
 
-def names():
-    """Fixed keys plus the key variables the operator wrote into provider routes."""
+def _route_names():
     found = list(FIXED)
     for route in pr.routes.values():
         for key in [route.get("key"), *route.get("settings_keys", [])]:
             if isinstance(key, str) and NAME.fullmatch(key) and key not in found:
                 found.append(key)
+    return found
+
+
+# Taken once from the operator's configuration, before owner selections change
+# a route's active key, so a stored key never drops out of the list.
+_KNOWN = _route_names()
+
+
+def names():
+    """Fixed keys plus the key variables the operator wrote into provider routes."""
+    found = list(_KNOWN)
+    for name in _route_names():
+        if name not in found:
+            found.append(name)
     return found
 
 
@@ -54,6 +68,7 @@ class KeyStore:
         self._path = path if callable(path) else (lambda: Path(path))
         self.cipher = cipher  # callable returning an AESGCM instance
         self.source = {}  # name -> "app" when set from Settings
+        self.unreadable = set()  # stored but cannot be decrypted (e.g. auth.key replaced)
 
     @property
     def path(self):
@@ -68,7 +83,7 @@ class KeyStore:
         if not self.path.exists():
             return {}
         self._private()
-        if self.path.stat().st_mode & 0o077 or self.path.stat().st_size > 262144:
+        if self.path.stat().st_mode & 0o077 or self.path.stat().st_size > LIMIT:
             raise ValueError("Invalid key storage")
         data = json.loads(self.path.read_bytes())
         if not isinstance(data, dict):
@@ -78,17 +93,25 @@ class KeyStore:
     def _write(self, data):
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._private()
+        encoded = json.dumps(data).encode()
+        if len(encoded) > LIMIT:
+            raise ValueError("Key storage would become too large")
         with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as file:
             tmp = Path(file.name)
             try:
                 os.chmod(tmp, 0o600)
-                file.write(json.dumps(data).encode())
+                file.write(encoded)
                 file.flush()
                 os.fsync(file.fileno())
                 os.replace(tmp, self.path)
             except Exception:
                 tmp.unlink(missing_ok=True)
                 raise
+        folder = os.open(self.path.parent, os.O_RDONLY)
+        try:
+            os.fsync(folder)
+        finally:
+            os.close(folder)
 
     def entries(self):
         return {
@@ -107,11 +130,19 @@ class KeyStore:
                 raw = base64.b64decode(item["v"], validate=True)
                 value = cipher.decrypt(raw[:12], raw[12:], _aad(name)).decode()
             except (KeyError, ValueError, InvalidTag, TypeError):
+                # Never fall back silently to another credential: switch the name
+                # off until the owner enters it again or removes it.
                 log.warning("ts=%d action=key-load target=%s outcome=unreadable", time.time(), name)
+                os.environ.pop(name, None)
+                self.unreadable.add(name)
                 continue
             os.environ[name] = value
             self.source[name] = "app"
+        self._changed()
+
+    def _changed(self):
         b.key = os.getenv("OPENAI_API_KEY")
+        pr.refresh_builtin()
 
     def set(self, name, value):
         data = self._read()
@@ -121,18 +152,20 @@ class KeyStore:
         self._write(data)
         os.environ[name] = value
         self.source[name] = "app"
-        b.key = os.getenv("OPENAI_API_KEY")
+        self.unreadable.discard(name)
+        self._changed()
 
     def remove(self, name, fallback=None):
         data = self._read()
         data.pop(name, None)
         self._write(data)
         self.source.pop(name, None)
+        self.unreadable.discard(name)
         if fallback is None:
             os.environ.pop(name, None)
         else:
             os.environ[name] = fallback
-        b.key = os.getenv("OPENAI_API_KEY")
+        self._changed()
 
 
 def keys_router(*, origin, owner, confirm, store, server_values):
@@ -161,7 +194,12 @@ def keys_router(*, origin, owner, confirm, store, server_values):
             raise HTTPException(503, "Key storage unavailable")
         items = []
         for name in names():
-            source = "app" if name in stored else ("server" if server_values.get(name) else None)
+            if name in store.unreadable:
+                source = "unreadable"
+            elif name in stored:
+                source = "app"
+            else:
+                source = "server" if server_values.get(name) else None
             items.append({"name": name, "source": source, "updated": stored.get(name)})
         return JSONResponse({"demo": b.demo, "keys": items}, headers={"Cache-Control": "no-store"})
 
@@ -186,13 +224,19 @@ def keys_router(*, origin, owner, confirm, store, server_values):
             raise HTTPException(400)
         if value is not None and not VALUE.fullmatch(value):
             raise HTTPException(400, "Paste the key without spaces or line breaks.")
+        if value is not None and name == "MUSE_MCP_SECRET" and len(value) < 32:
+            raise HTTPException(400, "The muse-mcp secret has at least 32 characters.")
         confirm(req, code)
         try:
             if value is None:
                 store.remove(name, server_values.get(name))
             else:
                 store.set(name, value)
-        except (OSError, ValueError):
+        except ValueError as exc:
+            if "too large" in str(exc):
+                raise HTTPException(413, "Key storage is full.")
+            raise HTTPException(503, "Unable to write private key storage")
+        except OSError:
             raise HTTPException(503, "Unable to write private key storage")
         # Do not reuse chat context that may have been built with another credential.
         pr.history.clear()

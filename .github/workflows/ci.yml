@@ -31,6 +31,7 @@ jobs:
           .audit-venv/bin/python -m pip_audit --no-deps --require-hashes -r requirements.lock
           .audit-venv/bin/python -m pip_audit --no-deps --require-hashes -r requirements-local.lock
           .audit-venv/bin/ruff check .
+          .audit-venv/bin/mypy --python-executable "$(command -v python)"
   accessibility:
     runs-on: ubuntu-latest
     timeout-minutes: 10

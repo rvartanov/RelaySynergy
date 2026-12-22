@@ -32,12 +32,12 @@ if path.is_relative_to(root / "web"):
 routes = json.loads(path.read_text()) if path.exists() else {}
 if not isinstance(routes, dict) or len(routes) > 64:
     raise ValueError("providers file must contain at most 64 named providers")
-tokens = {}
-history = defaultdict(list)
-locks = defaultdict(asyncio.Lock)
-BUILTIN = {}
-BLOCKED_KEYS = set()  # filled by relay_keys: stored keys that cannot be read
-KEY_MODELS = {}  # filled by relay_keys: key name -> models chosen for the active key
+tokens: dict = {}
+history: defaultdict = defaultdict(list)
+locks: defaultdict = defaultdict(asyncio.Lock)
+BUILTIN: dict = {}
+BLOCKED_KEYS: set[str] = set()  # filled by relay_keys: stored keys that cannot be read
+KEY_MODELS: dict = {}  # filled by relay_keys: key name -> models chosen for the active key
 
 
 def key_model(name, field, default):

@@ -25,7 +25,9 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException, Request, Response
 from webauthn.helpers.structs import (
     AuthenticatorSelectionCriteria,
+    PublicKeyCredentialCreationOptions,
     PublicKeyCredentialDescriptor,
+    PublicKeyCredentialRequestOptions,
     UserVerificationRequirement,
 )
 
@@ -379,6 +381,7 @@ def options(req: Request, purpose: str, data: dict):
             PublicKeyCredentialDescriptor(id=row[0])
             for row in db.execute("SELECT id FROM passkeys")
         ]
+        opts: PublicKeyCredentialCreationOptions | PublicKeyCredentialRequestOptions
         if register:
             if len(ids) >= 8:
                 raise HTTPException(409, "Passkey limit reached.")
@@ -444,7 +447,7 @@ def finish(req: Request, response: Response, purpose: str, data: dict):
                     "SELECT * FROM passkeys WHERE id=?",
                     (webauthn.base64url_to_bytes(data["rawId"]),),
                 ).fetchone()
-                result = webauthn.verify_authentication_response(
+                signed = webauthn.verify_authentication_response(
                     **expected,
                     credential_public_key=key["public_key"],
                     credential_current_sign_count=key["counter"],
@@ -475,7 +478,7 @@ def finish(req: Request, response: Response, purpose: str, data: dict):
         else:
             db.execute(
                 "UPDATE passkeys SET counter=? WHERE id=?",
-                (result.new_sign_count, key["id"]),
+                (signed.new_sign_count, key["id"]),
             )
             auth.rotate(db, req, response, "active")
     return {}

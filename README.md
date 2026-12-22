@@ -1,8 +1,8 @@
 # RelaySynergy
 
-[Nederlands](README.nl.md) · [Production checklist](docs/production-readiness.md) · [Operations](docs/operations.md) · [Security](SECURITY.md)
+[Nederlands](README.nl.md) · [Checklist before use](docs/production-readiness.md) · [Operations](docs/operations.md) · [Security](SECURITY.md)
 
-A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a speech recognizer and a speaking voice separately. Use the web app from your phone or desktop. This branch is a release candidate, not an approved production deployment. Short name: RLS. The Linux service is `relaysynergy.service`.
+A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a speech recognizer and a speaking voice separately. Use the web app from your phone or desktop. No version has been released yet: treat it as a preview and work through the [checklist before use](docs/production-readiness.md) first. Short name: RLS. The Linux service is `relaysynergy.service`.
 
 | Mode | Speech input | AI | Speech output |
 | --- | --- | --- | --- |
@@ -16,17 +16,17 @@ Chained mode sends a turn after about 720 ms of silence, with a 44-second cap. I
 
 Use Python 3.11 or 3.12 on Linux with venv and pip, as an unprivileged service user. Install FFmpeg for Piper. For a test checkout, run `sh setup.sh --local` to install the pinned local speech packages; omit `--local` for the lightweight server. Setup does not start a service or send any voice or text to providers.
 
-Configure owner sign-in before enabling access. Set an exact ORIGIN, a private STATE_DIR, and the auth key via an operator-managed systemd credential or AUTH_KEY_FILE outside the state directory and checkout. With the service environment in place, run `.venv/bin/python auth.py init` interactively and enroll the first second factor. Run `.venv/bin/python auth.py check` to check the configuration without starting the app. Do not copy the auth key or credentials into the repository. For a new Linux service, follow `sh install-linux.sh` as the dedicated user, never as root. The demo remains isolated until an operator deliberately configures providers and changes DEMO.
+Configure owner sign-in before enabling access. Set an exact ORIGIN, a private STATE_DIR, and the auth key via an operator-managed systemd credential or AUTH_KEY_FILE outside the state directory and checkout. With the service environment in place, run `.venv/bin/python auth.py init` interactively and enroll the first second factor. Run `.venv/bin/python auth.py check` to check the configuration without starting the app. Do not copy the auth key or credentials into the repository. For a new Linux service, follow `sh install-linux.sh` as the dedicated user, never as root. With `DEMO=1` the app only echoes and contacts no provider; set `DEMO=0` once the providers are configured.
 
 For an existing installation, read the [upgrade and rollback guide](docs/upgrades.md), then run `sh upgrade-linux.sh <reviewed-full-commit-sha>` as the service user from its actual Git checkout. If the installed version predates the updater, obtain a separately reviewed copy of the script and run it while in that checkout. Do not execute an unreviewed download or select an unpinned branch. Rehearse on an isolated instance; preserve the service account, private configuration, state, and prior environment until a successful health check. The script does not make the deployment public or enable production providers.
 
-Open [**Settings** in the app](docs/settings.md) to see each configured service, manage supported connections and identify any setup that still needs an operator. See [production readiness](docs/production-readiness.md) for what must still be verified.
+Open [**Settings** in the app](docs/settings.md) to see each configured service, manage supported connections and identify any setup that still needs an operator. The [checklist before use](docs/production-readiness.md) lists what to verify on your own installation.
 
 For iPhone or Mac access, run one instance behind a private HTTPS reverse proxy with WebSocket support. Set ORIGIN to the exact external origin without a path. Preserve the Host header, proxy to 127.0.0.1:8787, and disable logging of OAuth callback query strings. Keep the page in the foreground and allow microphone access. Calls end after 30 minutes at most. Use headphones for full duplex. Background audio and iOS device compatibility have not been verified.
 
 ## Local speech without a cloud speech key
 
-1. Set WHISPER_MODEL to a multilingual model like base or a local model directory. In demo mode a model name can download weights on first use; production uses installed weights by default. Provision the model beforehand. Device speech uses voices the browser marks local for the selected language. Without a matching voice, output is text only.
+1. Set WHISPER_MODEL to a multilingual model like base or a local model directory. In demo mode a model name can download weights on first use; production uses installed weights only, unless `WHISPER_LOCAL_ONLY=0`. Provision the model beforehand. Device speech uses voices the browser marks local for the selected language. Without a matching voice, output is text only.
 2. To use Piper on the server, download a voice and review its model license. For example, run the following in a private directory outside the repository with the virtual environment activated.
 
 ```sh
@@ -47,7 +47,7 @@ Use a local agent such as Ollama for a fully local chain after the model downloa
 - **Muse Live** — Install the official Linux Python package in the bridge venv with `.venv/bin/python -m pip install /path/to/muse-gadget-sdk/linux`. Set MUSE_VM_ID to the exact leased VM ID. This experimental adapter needs SDK access to the existing paired identity and server voice admission. It may replace a current call. Leave it disabled if the SDK state is inaccessible to the service user. Do not copy pairing credentials into the web directory.
 - **Claude** — Set ANTHROPIC_API_KEY and optionally CLAUDE_MODEL. This starts an API conversation distinct from Claude.ai history.
 - **Hermes Agent** — Enable its OpenAI-compatible API server. Set HERMES_URL to the full endpoint, for example http://127.0.0.1:8642/v1/chat/completions, plus HERMES_KEY if required and HERMES_MODEL as accepted by the server.
-- **OpenAI** — OPENAI_API_KEY is the voice key: transcription, speech synthesis and OpenAI Live. GPT as an agent needs its own OPENAI_CHAT_KEY (and optionally OPENAI_CHAT_MODEL); the voice key is never used for agent tasks. These are separately billed API calls. Live relay sends audio and the selected agent's replies to OpenAI. This app does not take over a ChatGPT app call.
+- **OpenAI** — OPENAI_API_KEY is the voice key: transcription, speech synthesis and OpenAI Live. GPT as an agent needs its own OPENAI_CHAT_KEY (and optionally OPENAI_CHAT_MODEL); the voice key is never used for agent tasks. `OPENAI_REALTIME_MODEL` sets the starting model for OpenAI Live. These are separately billed API calls. Live relay sends audio and the selected agent's replies to OpenAI. This app does not take over a ChatGPT app call.
 - **Other providers** — Copy only the entries you need from [providers.example.json](providers.example.json) into a private providers.json object. Replace sample addresses, models and voice IDs. The keys are the labels shown in the UI. Restart the server. Use HTTPS or loopback HTTP. Keep secrets in environment variables named by the key field. Use trusted providers only.
 
 | Provider kind | Contract |

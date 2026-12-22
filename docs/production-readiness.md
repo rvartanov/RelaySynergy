@@ -1,12 +1,14 @@
-# RelaySynergy production checklist / Productiechecklist
+# Checklist before use / Checklist voor gebruik
 
-This is a release-candidate checklist, not a statement that the demo has been replaced. The product, repository and Linux service are all named RelaySynergy (RLS); an installation from before the rename needs the one-time migration in docs/upgrades.md. Do not change the live installation as part of a cloud build.
+The automated tests use made-up accounts and mocked services. They do not prove that a provider, account, phone or microphone works. Check the paths you use on your own installation. An installation that still runs under the old service name first needs the one-time migration in [upgrades](upgrades.md).
 
-## Integration matrix / Integratiematrix
+NL: de automatische tests gebruiken verzonnen accounts en nagemaakte diensten. Ze bewijzen niet dat een dienst, account, telefoon of microfoon werkt. Controleer de routes die je gebruikt op je eigen installatie. Een installatie met de oude dienstnaam heeft eerst de eenmalige overstap in [upgrades](upgrades.md) nodig.
 
-| Path | Credential or configuration | Acceptance gate |
+## Verify each path you use / Controleer elke route die je gebruikt
+
+| Path | Credential or configuration | What to check |
 | --- | --- | --- |
-| Local chain: faster-whisper → local agent → Piper | Installed models; no cloud speech key | Run a real Dutch and English audio turn through the browser with the network disabled after model download. |
+| Local chain: faster-whisper → local agent → Piper | Installed models; no cloud speech key | Run a real audio turn in each language you use, with the network disabled after the model download. |
 | Chained Muse text | Official Gadget SDK pairing on a dedicated unprivileged account | Confirm one turn reaches only the designated main chat and its reply is read out. Check timeout without automatic replay. |
 | Native Muse live | Paired SDK, exact leased VM ID and audio admission | Test mic/playback, interruption, disconnect, unavailable lease and existing-call behavior with an opted-in account. |
 | GPT, Claude, Hermes and compatible chat endpoints | Configured chat adapters, API keys only when required | Test one non-sensitive turn against each selected deployment. Claude API is not the existing Claude chat. |
@@ -18,13 +20,23 @@ This is a release-candidate checklist, not a statement that the demo has been re
 | Human sign-in | Password and a configured second factor | Test enrollment, sign-in, fallback, logout, session revocation, recovery, origin isolation and phone UI over HTTPS. |
 | Upgrade / rollback | Independently reviewed revision and operator access | Rehearse on an isolated copy with real systemd, verify health and check a forced failure returns to the previous working revision. |
 
-## Before a live change / Vóór ingebruikname
+## Before a change to a running installation / Vóór een wijziging op een draaiende installatie
 
-- Work in a private branch and PR. Do not merge or deploy before owner review. Verify source and artifact provenance, secrets and privacy, dependencies, and test evidence.
-- Keep production behind private HTTPS. Enroll credentials explicitly; do not copy pairing state, API keys, OAuth grants or recordings out of an existing installation. No direct internet listener.
-- Current source supports several adapter types; that does not verify each provider/account. Do not use a paid key or a personal chat for automated tests or silently fall back to another provider.
-- Keep per-service encrypted backup and documented recovery, private exposure and alerts. Independently review authentication, migrations and rollback.
-- NL: gebruik een aparte testinstallatie; test telefoon en desktop, beide talen en het terugvalpad. Behoud de werkende installatie tot de eigenaar de release, toegang en ingebruikname heeft goedgekeurd.
+- Try it first on a separate installation: phone and desktop, both interface languages, and the rollback.
+- Check where the source and packages come from, and that no secrets or personal data are in them.
+- Keep the app behind private HTTPS, without a direct internet listener. Enter credentials explicitly; do not copy pairing state, API keys, OAuth grants or recordings from another installation.
+- Do not use a paid key or a personal chat for automated tests, and do not fall back to another provider silently.
+- Have an encrypted backup with a tested restore, and alerts ([operations](operations.md)).
+- Have changes to sign-in, keys, migrations and rollback reviewed independently.
+
+NL:
+
+- Probeer het eerst op een aparte installatie: telefoon en computer, beide talen van de app, en de weg terug.
+- Controleer waar de broncode en pakketten vandaan komen en dat er geen sleutels of persoonlijke gegevens in staan.
+- Houd de app achter privé-HTTPS, zonder rechtstreekse toegang vanaf internet. Voer inloggegevens zelf in; kopieer geen koppelgegevens, API-sleutels, OAuth-toestemmingen of opnamen van een andere installatie.
+- Gebruik geen betaalde sleutel of persoonlijke chat voor automatische tests en wijk niet stil uit naar een andere dienst.
+- Zorg voor een versleutelde back-up met een geteste terugzetting, en voor meldingen ([beheer](operations.md)).
+- Laat wijzigingen aan inloggen, sleutels, migraties en terugval onafhankelijk nakijken.
 
 ## Primary references
 

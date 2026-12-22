@@ -3,7 +3,6 @@
 import hashlib
 import importlib.util
 import json
-import logging
 import math
 import os
 import re
@@ -18,6 +17,7 @@ from fastapi.responses import JSONResponse
 import bridge as b
 import muse_mcp
 import providers as pr
+import relay_audit
 import relay_prefs as rp
 
 
@@ -405,9 +405,7 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
                     if key[1] == "Muse":
                         pr.history.pop(key, None)
             action, target = "prefer", service + "." + body["field"]
-        logging.getLogger("uvicorn.error").info(
-            "ts=%d actor=owner action=%s target=%s outcome=ok", time.time(), action, target
-        )
+        relay_audit.record(action, "ok", target=target)
         return {"ok": True}
 
     def apply_changes(req, ident, name, options, body):
@@ -438,12 +436,7 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
         for key in list(pr.history):
             if key[1] == name:
                 pr.history.pop(key, None)
-        logging.getLogger("uvicorn.error").info(
-            "ts=%d actor=owner action=%s target=provider:%s outcome=ok",
-            time.time(),
-            action,
-            ident[:12],
-        )
+        relay_audit.record(action, "ok", target="provider:" + ident[:12])
         return {"ok": True}
 
     return router

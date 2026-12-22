@@ -47,12 +47,14 @@ bantime = 1h
 
 The installer makes a **user** unit. Its lines are in the user journal, which fail2ban does not read by default: use `backend = systemd[journalflags=1]` and `journalmatch = _SYSTEMD_USER_UNIT=relaysynergy.service`. Before you enable the jail, make one wrong sign-in and check with `fail2ban-regex` that it reports exactly that match; without a match the jail does nothing.
 
+The same events, without refused requests (`throttled` and `rejected`), are stored as one JSON row each in `STATE_DIR/audit/YYYY-MM.jsonl` (0600). The app only adds rows and removes a month after 13 months. Rows never hold secrets, messages or typed text. If a row cannot be written, the app reports that in the journal and keeps working.
+
 ### Backup and restore
 
 Back up every day, encrypted before it leaves the machine, with at least 7 daily, 4 weekly and 6 monthly copies:
 
 1. The owner database, through SQLite's own backup, with `umask 077` set (the app refuses a readable copy): `sqlite3 "$STATE_DIR/auth.db" ".backup '/private/staging/auth.db'"`.
-2. `settings.json`, `preferences.json` and `keys.json` from `STATE_DIR`, plus the private `.env` and `providers.json`.
+2. `settings.json`, `preferences.json`, `keys.json` and the `audit/` directory from `STATE_DIR`, plus the private `.env` and `providers.json`.
 3. The auth key **separately**, not in the same backup. Without it the database and the stored keys cannot be read; together with the backup it opens everything.
 
 Not included, and to be set up again after a restore: the Muse pairing, Whisper models, Piper voices and provider sign-ins (OAuth lives in memory only).
@@ -73,12 +75,14 @@ Voeg voor een systeemunit met een eigen gebruiker zonder rechten (`User=`) ook h
 
 De app schrijft per beveiligingsgebeurtenis één regel naar het journaal van de dienst, zoals in het voorbeeld hierboven. `outcome` is `failed` bij een foute aanmelding en `throttled` als de app verdere pogingen weigert. Bij IPv6 is `client` het /64-netwerk. Zet een jail alleen aan als de proxy doorgegeven klantadressen (`X-Forwarded-For`) **vervangt**; anders kiest de aanvrager zelf het adres en kan die iedereen laten blokkeren. De jail hoort op de machine waar de proxy draait. Het voorbeeld hierboven is voor een systeemunit. Het installatiescript maakt een **gebruikersunit**; die regels staan in het gebruikersjournaal, dat fail2ban standaard niet leest. Gebruik dan `backend = systemd[journalflags=1]` en `journalmatch = _SYSTEMD_USER_UNIT=relaysynergy.service`. Doe vóór het aanzetten één foute aanmelding en controleer met `fail2ban-regex` dat precies die gevonden wordt; zonder treffer doet de jail niets.
 
+Dezelfde gebeurtenissen, zonder geweigerde verzoeken (`throttled` en `rejected`), staan als één JSON-regel per stuk in `STATE_DIR/audit/JJJJ-MM.jsonl` (0600). De app voegt alleen regels toe en verwijdert een maand na 13 maanden. Er staan nooit sleutels, berichten of getypte tekst in. Lukt het schrijven niet, dan meldt de app dat in het journaal en werkt hij door.
+
 ### Back-up en herstel
 
 Maak elke dag een back-up, versleuteld voordat hij de machine verlaat, en bewaar minstens 7 dagelijkse, 4 wekelijkse en 6 maandelijkse kopieën:
 
 1. De eigenaarsdatabase via de back-upfunctie van SQLite zelf (commando hierboven), met `umask 077`; de app weigert een leesbare kopie.
-2. `settings.json`, `preferences.json` en `keys.json` uit `STATE_DIR`, plus de privébestanden `.env` en `providers.json`.
+2. `settings.json`, `preferences.json`, `keys.json` en de map `audit/` uit `STATE_DIR`, plus de privébestanden `.env` en `providers.json`.
 3. De auth-sleutel **apart**, niet in dezelfde back-up. Zonder die sleutel zijn de database en de opgeslagen sleutels onleesbaar; samen met de back-up geeft hij toegang tot alles.
 
 Niet inbegrepen, en na herstel opnieuw in te richten: de koppeling met Muse, Whisper-modellen, Piper-stemmen en aanmeldingen bij aanbieders (OAuth staat alleen in het geheugen).

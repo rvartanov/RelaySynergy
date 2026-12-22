@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 
 import bridge as b
 import providers as pr
+import relay_audit
 
 FIXED = (
     "OPENAI_API_KEY",
@@ -304,7 +305,7 @@ class KeyStore:
         except (KeyError, ValueError, InvalidTag, TypeError):
             # Never fall back silently to another credential: switch the name
             # off until the owner picks another key or enters it again.
-            log.warning("ts=%d action=key-load target=%s outcome=unreadable", time.time(), name)
+            relay_audit.record("key-load", "unreadable", target="key:" + name, actor="server", level=logging.WARNING)
             os.environ.pop(name, None)
             self.unreadable.add(name)
 
@@ -436,6 +437,8 @@ def keys_router(*, origin, owner, store):
             for entry in items:
                 for item in entry["items"]:
                     item["value"] = None  # "readable" stays, so demo does not look broken
+        elif any(item["value"] for entry in items for item in entry["items"]):
+            relay_audit.record("keys-read", "ok", target="key:all")
         return JSONResponse(
             {"demo": b.demo, "names": items},
             headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
@@ -526,12 +529,7 @@ def keys_router(*, origin, owner, store):
         if action not in ("label", "models"):
             # Do not reuse chat context that may have been built with another credential.
             pr.history.clear()
-        log.info(
-            "ts=%d actor=owner action=key-%s target=key:%s outcome=ok",
-            time.time(),
-            action,
-            name,
-        )
+        relay_audit.record("key-" + action, "ok", target="key:" + name)
         return {"ok": True, "id": ident}
 
     return router

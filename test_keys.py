@@ -347,6 +347,10 @@ class KeyTests(unittest.TestCase):
         self.assertGreaterEqual(r.status_code, 400)
         fetch.assert_not_awaited()
         self.assertEqual(self.entry("XAI_API_KEY")["items"][0]["models"], {})
+        self.assertTrue(self.entry("OPENROUTER_API_KEY")["account"])
+        providers.routes["Corp"]["key"] = "OPENROUTER_API_KEY"
+        self.assertFalse(self.entry("OPENROUTER_API_KEY")["account"])
+        providers.routes["Corp"]["key"] = "XAI_API_KEY"
         # The operator's own route to the same provider changes nothing.
         providers.routes["Corp"]["url"] = "https://api.grok.com/v1/chat/completions"
         providers.refresh_builtin()
@@ -373,6 +377,8 @@ class KeyTests(unittest.TestCase):
         for ident in ids:
             self.store.set_catalog("OPENROUTER_API_KEY", ident, {"model": models, "levels": {m: ["low", "high"] for m in models}})
         self.assertLessEqual(self.store.path.stat().st_size, relay_keys.LIMIT)
+        self.assertFalse(self.store.has_room("OPENROUTER_API_KEY"))
+        self.assertTrue(self.store.has_room("XAI_API_KEY"))
         items = self.entry("OPENROUTER_API_KEY")["items"]
         self.assertTrue(all(i["readable"] for i in items))
         self.assertEqual(items[-1]["catalog"]["model"], models)  # the active key keeps its list

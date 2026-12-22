@@ -277,6 +277,7 @@ class KeyStore:
                     "active": self._active(name, entry),
                     "blocked": name in self.unreadable,
                     "stale": name not in names(),
+                    "account": name == "OPENROUTER_API_KEY" and bool(_fields(name)),
                 }
             )
         return out
@@ -370,6 +371,12 @@ class KeyStore:
         if name in names():  # a name no service uses never reaches the environment
             self._load(cipher, name, data["names"].get(name, {}))
         self._changed()
+
+    def has_room(self, name):
+        try:
+            return len(self._items(self._read()["names"].get(name))) < MAX_PER_NAME
+        except (OSError, ValueError):
+            return False
 
     def add(self, name, value, label=""):
         cipher = self.cipher()

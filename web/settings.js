@@ -284,6 +284,27 @@ function keyModels(name, k, box) {
   if (k.fetched) box.append(node("p", t("Models fetched {date}", { date: when(k.fetched) }), "meta"));
 }
 
+function accountLogin() {
+  const box = node("div", undefined, "links");
+  const link = node("button", t("Sign in with OpenRouter"), "connect");
+  const problem = node("span", t("OpenRouter then makes a key for this app."), "meta");
+  link.type = "button";
+  problem.setAttribute("role", "status");
+  link.onclick = async () => {
+    link.disabled = true;
+    try {
+      location.href = (await post("connect/openrouter")).url;
+    } catch (e) {
+      link.disabled = false;
+      problem.textContent = e.status === 409
+        ? t("Too many keys stored; remove an old one first.")
+        : t("Connecting did not start. Refresh the page and try again.");
+    }
+  };
+  box.append(link, problem);
+  return box;
+}
+
 function keyBlock(name, item, box) {
   const entry = keys?.names.find((e) => e.name === name);
   if (!entry) return;
@@ -368,6 +389,7 @@ function keyBlock(name, item, box) {
     valueBox.append(value);
     const save = node("button", t("Add"));
     form.append(labelBox, valueBox, save);
+    if (entry.account) set.append(accountLogin());
     form.onsubmit = (e) => {
       e.preventDefault();
       const body = { action: "add", name, label: label.value.trim(), value: value.value.trim() };
@@ -656,5 +678,16 @@ $("switch").onchange = () => {
 window.addEventListener("pageshow", (e) => { if (e.persisted) load(); });
 i18n.ready.then(() => {
   render();
-  load();
+  // Back from signing in with an OpenRouter account.
+  const result = location.hash;
+  if (result.startsWith("#openrouter-")) history.replaceState(null, "", location.pathname);
+  load().then(() => {
+    const entry = keys?.names.find((e) => e.account);
+    const key = entry?.items.find((k) => k.id === entry.active);
+    // Anyone can make a link with this ending, so the key itself has to be there.
+    if (result === "#openrouter-ok" && key && Math.abs(Date.now() / 1000 - key.at) < 300)
+      $("notice").textContent = t("Signed in with OpenRouter. The new key is active.");
+    if (result === "#openrouter-failed" && data)
+      $("notice").textContent = t("Signing in with OpenRouter did not finish. Try again or add a key.");
+  });
 });

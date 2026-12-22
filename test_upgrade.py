@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess as sp
 import sys
 import tempfile
@@ -17,13 +18,28 @@ class Upgrade(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)
+        # The unit's process is this test runner, listening on a free port. The scripts run as
+        # copies with that port, because the updater runs these tests next to a live service.
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        self.listener = listener
+        bystander = sp.Popen([shutil.which("sleep"), "300"])
+        self.addCleanup(bystander.wait)
+        self.addCleanup(bystander.kill)
+        self.scripts = base / "scripts"
+        self.scripts.mkdir()
+        for name in ("install-linux.sh", "upgrade-linux.sh", "setup.sh"):
+            text = SCRIPT.with_name(name).read_text()
+            text = text.replace("8787", str(listener.getsockname()[1])).replace("time.sleep(1)", "time.sleep(0.05)")
+            (self.scripts / name).write_text(text)
         self.repo = base / "installed"
         self.origin = base / "source"
         self.origin.mkdir()
         self.log = base / "unit.log"
         self.env = {
             "PATH": f"{base}:{os.environ['PATH']}", "HOME": str(base),
-            "LOG": str(self.log), "GIT_CONFIG_NOSYSTEM": "1",
+            "LOG": str(self.log), "UNIT_PID": str(os.getpid()),
+            "FOREIGN_PID": str(bystander.pid), "GIT_CONFIG_NOSYSTEM": "1",
         }
         for cmd, body in {
             "systemctl": """
@@ -31,6 +47,7 @@ echo "$@" >> "$LOG"
 case "$2" in
   show) case "$4" in
       User) id -un;;
+      MainPID) if [ -e foreign ]; then echo "$FOREIGN_PID"; else echo "$UNIT_PID"; fi;;
       WorkingDirectory) pwd;;
       ExecStart) echo "{ path=$PWD/.venv/bin/python ; argv[]=$PWD/.venv/bin/python $PWD/${ENTRY:-server.py} ; }";;
       Environment) echo "${CONFIG:-PATH=/usr/bin}";;
@@ -47,6 +64,7 @@ echo "$@" >> "$LOG"
 if [ -e unhealthy ]; then touch crashed; echo '{"ready":false}'; else echo '{"ready":true, "oidc":false}'; fi
 """,
             "ffmpeg": "exit 0",
+            "sleep": "exit 0",
         }.items():
             script = base / cmd
             script.write_text("#!/bin/sh\nset -eu\n" + body)
@@ -93,7 +111,7 @@ sys.exit(0 if path.exists() else 1)
         return self.git("rev-parse", "HEAD")
 
     def upgrade(self, *args, success=False):
-        result = sp.run(["sh", SCRIPT, *args], env=self.env, cwd=self.repo, capture_output=True, text=True)
+        result = sp.run(["sh", self.scripts / "upgrade-linux.sh", *args], env=self.env, cwd=self.repo, capture_output=True, text=True)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
         self.assertEqual((self.repo / ".env").read_text(), "DEMO=1\n")
         self.assertEqual((self.repo / "providers.json").read_text(), "{}")
@@ -129,10 +147,46 @@ sys.exit(0 if path.exists() else 1)
         self.assertIn("--system stop", self.log.read_text())
         self.assertNotIn("/info", self.log.read_text())
 
+    def test_answer_from_another_process_is_not_ready(self):
+        # The port answers "ready", but the unit's main process does not hold it.
+        (self.origin / "foreign").touch()
+        result = self.upgrade(self.commit())
+        self.assertIn("failed its readiness check", result.stderr)
+        self.assertIn("Previous version restored and responding.", result.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.repo), self.old)
+
+    def test_refuse_before_stopping_if_the_port_cannot_be_confirmed(self):
+        self.listener.close()
+        self.assertIn("Nothing changed", self.upgrade(self.new).stderr)
+        self.assertNotIn("stop ", self.log.read_text())
+
+    def test_installer_needs_a_listener(self):
+        self.listener.close()
+        self.assertIn("Startup failed", self.install().stderr)
+
     def test_installer(self):
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Host: relay.example.invalid", self.log.read_text())
+        self.assertIn("/health", self.log.read_text())
+        self.assertIn("enable --now", self.log.read_text())
+        self.assertIn("UMask=0077", self.unit_file().read_text())
+
+    def test_installer_refuses_another_process_on_the_port(self):
+        (self.repo / "foreign").touch()
+        result = self.install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Startup failed", result.stderr)
+        self.assertIn("disable --now", self.log.read_text())
+        self.assertFalse(self.unit_file().exists())
+
+    def unit_file(self):
+        return self.repo.parent / ".config/systemd/user/relaysynergy.service"
+
+    def install(self):
         base = self.repo.parent
         for script in ("install-linux.sh", "setup.sh"):
-            shutil.copyfile(SCRIPT.with_name(script), self.repo / script)
+            shutil.copyfile(self.scripts / script, self.repo / script)
         (self.repo / "requirements-local.lock").touch()
         (self.repo / "auth.py").write_text(
             "print('{\"ready\":true,\"host\":\"relay.example.invalid\"}')"
@@ -146,12 +200,7 @@ sys.exit(0 if path.exists() else 1)
         helper.chmod(0o700)
         # Use a fresh venv; do not install dependencies into the test runner.
         (self.repo / ".venv/bin/python").unlink()
-        result = sp.run(["sh", "install-linux.sh"], cwd=self.repo, env=self.env, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Host: relay.example.invalid", self.log.read_text())
-        self.assertIn("/health", self.log.read_text())
-        self.assertIn("enable --now", self.log.read_text())
-        self.assertIn("UMask=0077", (base / ".config/systemd/user/relaysynergy.service").read_text())
+        return sp.run(["sh", "install-linux.sh"], cwd=self.repo, env=self.env, capture_output=True, text=True)
 
     def test_unprovisioned(self):
         (self.repo / "state/auth.db").unlink()

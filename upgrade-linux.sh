@@ -27,6 +27,7 @@ parser.add_argument("--muse-wheel", type=Path, help="trusted local Muse SDK whee
 args = parser.parse_args()
 root = Path.cwd()
 unit = "relaysynergy.service"
+PORT = 8787
 control = ["systemctl", "--system" if args.system else "--user"]
 rev = args.revision.lower()
 
@@ -78,18 +79,44 @@ def verify_unit():
                     for name in settings),
             "Use the installed .env for auth, state, origin and demo settings. Refusing overrides.")
     sp.check_call([*control, "is-active", "--quiet", unit])
+    # Better to refuse now than to stop a service whose readiness can never be proven here.
+    require(owns_port(), f"Cannot confirm that the running unit holds loopback port {PORT}. Nothing changed.")
+
+
+def owns_port():
+    """The unit's own main process, and no other, listens on the loopback address."""
+    pid = output(*control, "show", "-p", "MainPID", "--value", unit)
+    if not pid.isdecimal() or pid == "0":
+        return False
+    # Columns: slot, local address, remote address, state (0A = listening), ..., inode at 9.
+    rows = [line.split() for line in Path("/proc/net/tcp").read_text().splitlines()[1:]]
+    listeners = {f"socket:[{row[9]}]" for row in rows
+                 if row[1] == f"0100007F:{PORT:04X}" and row[3] == "0A"}
+    held = set()
+    try:
+        for fd in Path("/proc", pid, "fd").iterdir():
+            try:
+                held.add(os.readlink(fd))
+            except FileNotFoundError:
+                pass  # closed since the listing
+    except OSError:
+        return False
+    return bool(listeners) and listeners <= held
 
 
 def healthy(legacy=False):
     for attempt in range(20):
         if sp.call([*control, "is-active", "--quiet", unit]) == 0:
             try:
+                ours = owns_port()
                 reply = json.loads(output(
                     "curl", "-q", "--noproxy", "*", "--max-time", "2", "-fs",
-                    "-H", f"Host: {host}", "http://127.0.0.1:8787/" + ("info" if legacy else "health"),
+                    "-H", f"Host: {host}", f"http://127.0.0.1:{PORT}/" + ("info" if legacy else "health"),
                 ))
-                if isinstance(reply, dict) and (isinstance(reply.get("oidc"), bool)
-                                                if legacy else reply.get("ready") is True):
+                answered = isinstance(reply, dict) and (
+                    isinstance(reply.get("oidc"), bool) if legacy else reply.get("ready") is True)
+                # Around the answer: another program on the port must not pass for this unit.
+                if answered and ours and owns_port():
                     return True
             except (sp.CalledProcessError, ValueError):
                 pass

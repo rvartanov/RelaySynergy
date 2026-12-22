@@ -31,6 +31,21 @@ check in CI must stay green; do not try to get around them.
   recordings, keys, logs or infrastructure details of a real install.
 - Security-sensitive changes (sign-in, keys, secrets, upgrades) need an independent review.
 
+## Updating Python packages
+
+Installs use the hashed locks. Take releases that are at least a week old, change a range in
+`requirements*.txt` only when it is too narrow, and regenerate all three locks:
+
+```bash
+week=$(date -d '7 days ago' +%F)
+for f in requirements requirements-local; do
+  uv pip compile $f.txt -o $f.lock --upgrade --universal --generate-hashes --no-header \
+    --python-version 3.11 --exclude-newer "$week"
+done
+uv pip compile requirements-ci.txt -o requirements-ci.lock --upgrade --generate-hashes \
+  --python-version 3.12 --exclude-newer "$week"
+```
+
 ## Checks to run
 
 ```bash

@@ -1,14 +1,26 @@
 version: 2
 updates:
+  # The installs use the hashed locks, which Dependabot does not know. It only opens a pull
+  # request when a range in requirements*.txt is too narrow; AGENTS.md has the lock commands.
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: weekly
+    versioning-strategy: increase-if-necessary
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        patterns: ['*']
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
   - package-ecosystem: npm
     directory: /tools/a11y
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

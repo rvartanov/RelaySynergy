@@ -30,6 +30,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import ai_list
 import auth
 import bridge as b
+import openrouter_login
 import providers as pr
 import relay_audit
 import relay_keys
@@ -232,6 +233,14 @@ app.include_router(
     relay_keys.keys_router(
         origin=origin,
         owner=lambda req: req.app.state.auth.phase(req) == "active",
+        store=key_store,
+    )
+)
+app.include_router(
+    openrouter_login.login_router(
+        origin=origin,
+        owner=lambda req: req.app.state.auth.phase(req) == "active",
+        session_id=lambda req: req.cookies.get(req.app.state.auth.cookie, ""),
         store=key_store,
     )
 )

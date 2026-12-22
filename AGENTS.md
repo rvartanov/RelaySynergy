@@ -38,6 +38,7 @@ check in CI must stay green; do not try to get around them.
 ruff check .
 for f in web/*.js; do node --check "$f"; done
 for f in ./*.sh; do sh -n "$f"; done
+(cd tools/a11y && npm ci --ignore-scripts && PYTHON=../../.venv/bin/python npm run check)  # needs Chrome
 ```
 
 Give every long command a time limit and keep temporary files outside the repository. State

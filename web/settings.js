@@ -7,7 +7,7 @@ const group = {
   tts: "speech", eleven: "speech", inbound: "access", identity: "access",
 };
 const TODO = ["missing", "key", "client", "authorize", "renew", "unverified"];
-let data, keys, busy = false, opened = null;
+let data, keys, busy = false, opened = null, updated = "";
 const shown = new Set();
 
 function node(tag, label, cls) {
@@ -18,9 +18,10 @@ function node(tag, label, cls) {
 }
 
 const two = (n) => String(n).padStart(2, "0");
+const clock = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 function when(seconds) {
   const d = new Date(seconds * 1000);
-  return `${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  return `${two(d.getDate())}-${two(d.getMonth() + 1)}-${d.getFullYear()} ${clock(d)}`;
 }
 
 function status(item) {
@@ -433,7 +434,7 @@ function render() {
   $("switch").setAttribute("aria-label", t("Language (Auto follows your device)"));
   $("switch").options[0].textContent = t("Auto");
   $("subtitle").textContent = t("Each service with its keys, sign-in and model. Keys are stored encrypted on this server.");
-  $("refresh").textContent = t("Refresh");
+  $("refresh").textContent = t("Updated {time} · Refresh", { time: updated });
   $("footer").textContent = t("New services and MCP tools are added on the server. Changes apply from the next request.");
   $("actions").hidden = !data;
   $("services").replaceChildren();
@@ -567,6 +568,7 @@ async function load(change, done) {
     if (!settings.ok) throw settings;
     data = await settings.json();
     keys = keyResponse.ok ? await keyResponse.json() : null;
+    updated = clock(new Date());
     render();
     $("notice").textContent = done || (keys ? "" : t("Keys could not be read right now."));
   } catch (e) {

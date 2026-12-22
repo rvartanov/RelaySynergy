@@ -17,7 +17,8 @@ check in CI must stay green; do not try to get around them.
   separate maintainer steps. Do not promote versions by number alone or rewrite existing tags.
 - Every behaviour change adds a line under `## Unreleased / Niet uitgebracht` in
   `CHANGELOG.md`.
-- Keep English and Dutch user documentation aligned. Interface text is English in the code and
+- Names in code, tests, examples and docs are neutral: no people, agents or own machines.
+- Update the documentation in the same pull request as the code. Keep English and Dutch user documentation aligned. Interface text is English in the code and
   goes through `t(...)` (`web/i18n.js`); its Dutch lives in the catalogue `web/i18n/nl.json`
   (`test_i18n.py` checks it). Dates `dd-mm-yyyy`, 24-hour times.
 - The interface follows the shared MegaVibe interface rules and the design system vendored in

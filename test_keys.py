@@ -323,7 +323,8 @@ class KeyTests(unittest.TestCase):
         js = (Path(relay_keys.__file__).parent / "web" / "settings.js").read_text()
         self.assertNotIn('keys: t("Keys", "Sleutels")', js)
         self.assertIn('"/api/keys"', js)
-        self.assertNotIn("one-time-code", js)
+        # Keys never ask for a code; only adding a passkey, in the account section, does.
+        self.assertNotIn("one-time-code", js.split("function accountSection()")[0])
 
     def test_unreadable_muse_secret_blocks_file_fallback(self):
         import muse_mcp

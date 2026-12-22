@@ -141,6 +141,46 @@ async def lifespan(app):
         yield
 
 
+# Longest message (8000 characters) with every character escaped in JSON, and room to spare.
+BODY_LIMIT = 131072
+BODY_SECONDS = 30
+
+
+class WholeBody:
+    """Read a request body, bounded in size and time, before any route runs.
+
+    Routes check the session first and then act on the body; with the body already here,
+    a session that ends during a slow upload cannot still act.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            return await self.app(scope, receive, send)
+        body = bytearray()
+        try:
+            async with asyncio.timeout(BODY_SECONDS):
+                more = True
+                while more:
+                    message = await receive()
+                    if message["type"] == "http.disconnect":
+                        return await JSONResponse({}, 400)(scope, receive, send)
+                    body += message.get("body", b"")
+                    more = message.get("more_body", False)
+                    if len(body) > BODY_LIMIT:
+                        return await JSONResponse({}, 413)(scope, receive, send)
+        except TimeoutError:
+            return await JSONResponse({}, 408)(scope, receive, send)
+        pending = [{"type": "http.request", "body": bytes(body), "more_body": False}]
+
+        async def replay():
+            return pending.pop() if pending else await receive()
+
+        await self.app(scope, replay, send)
+
+
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.state.auth = auth.OwnerAuth.configured(Path(__file__).resolve().parent)
 app.state.oauth_pending = {}
@@ -174,6 +214,7 @@ app.include_router(
         and all(c in "0123456789abcdef" for c in token_hash),
     )
 )
+app.add_middleware(WholeBody)
 # This short-lived cookie is only for OAuth state and PKCE, never authorization.
 app.add_middleware(
     SessionMiddleware,
@@ -289,15 +330,17 @@ def pending_key(req, key):
     return auth.digest(session_id + ":" + request_id)
 
 
-@app.get("/connect/{key}")
+@app.post("/connect/{key}")
 async def connect(req: Request, key: str):
     if req.app.state.auth.phase(req) != "active" or key not in connections:
         raise HTTPException(403)
     req.session["pending-" + key] = secrets.token_urlsafe(32)
     req.app.state.oauth_pending[connections[key]] = pending_key(req, key)
-    return await oauth.create_client(key).authorize_redirect(
+    # The page follows this address itself: a POST with our header proves the owner clicked.
+    response = await oauth.create_client(key).authorize_redirect(
         req, origin + "/return/" + key
     )
+    return {"url": response.headers["location"]}
 
 
 @app.get("/return/{key}")
@@ -439,6 +482,10 @@ async def audio(ws: WebSocket):
                 caller.cancel()
                 return
 
+    async def still_owner():
+        if await asyncio.to_thread(ws.app.state.auth.phase, ws) != "active":
+            raise b.Problem("Signed out. Nothing sent.")
+
     watcher = asyncio.create_task(monitor())
     try:
         if session_lock.locked():
@@ -458,11 +505,11 @@ async def audio(ws: WebSocket):
                     or (tts != "Device" and voice not in outs[tts])
                 ):
                     raise b.Problem("Invalid speech provider or voice")
-                await b.chain(ws, agent, stt, tts, lang, voice)
+                await b.chain(ws, agent, stt, tts, lang, voice, still_owner)
             elif b.demo:
                 raise b.Problem("Demo mode is on.")
             elif mode == "live" and b.key and voice in b.voices:
-                await b.realtime(ws, agent, lang, voice)
+                await b.realtime(ws, agent, lang, voice, still_owner)
             elif mode == "native" and agent == "Muse" and b.vm and not b.lock.locked():
                 async with b.lock:
                     await b.native(ws)

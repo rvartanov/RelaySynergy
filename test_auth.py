@@ -1,5 +1,6 @@
 """Private, synthetic credentials only. No account, external provider or network needed."""
 
+import asyncio
 import hashlib
 import json
 import secrets
@@ -171,7 +172,8 @@ class OwnerTests(test_relay.WebFixture):
         rp_hash = hashlib.sha256(self.owner.rp.encode()).digest()
 
         def options(op):
-            r = self.client.post(f"/auth/passkey/{op}/options", json={})
+            # Signing in used the current code, so registering takes the next one.
+            r = self.client.post(f"/auth/passkey/{op}/options", json={"code": self.otp.at(self.otp_now() + 30)})
             self.assertEqual(r.status_code, 200, r.text)
             return r.json()
 
@@ -225,6 +227,9 @@ class OwnerTests(test_relay.WebFixture):
                 json={**public_fields, "response": response},
             )
 
+        with patch.object(auth, "new_challenge", return_value=bytes(8) + secrets.token_bytes(32)):
+            expired = options("verify")
+        self.assertEqual(assertion(expired, 5).status_code, 403)
         challenge = options("verify")
         self.assertEqual(
             assertion(challenge, 1).status_code, 403
@@ -236,10 +241,100 @@ class OwnerTests(test_relay.WebFixture):
             self.assertEqual(
                 db.execute("SELECT counter FROM passkeys").fetchone()[0], 1
             )
-            db.execute("UPDATE sessions SET created=0")
-        self.assertEqual(
-            self.client.post("/auth/passkey/register/options", json={}).status_code, 403
-        )
+
+    def test_new_passkey_needs_an_unused_code(self):
+        code = self.otp.now()
+        self.primary()
+        self.assertEqual(self.client.post("/auth/totp", json={"code": code}).status_code, 200)
+        for body in ({}, {"code": code}):
+            r = self.client.post("/auth/passkey/register/options", json=body)
+            self.assertEqual(r.status_code, 403)
+            self.assertIn("Passkey not added", r.json()["detail"])
+
+    def test_challenge_expires(self):
+        challenge = auth.new_challenge()
+        self.assertTrue(auth.fresh(challenge))
+        with patch.object(auth.time, "time", return_value=auth.time.time() + auth.STEP_SECONDS + 1):
+            self.assertFalse(auth.fresh(challenge))
+        self.assertFalse(auth.fresh(None))
+
+    def test_one_client_cannot_lock_out_another(self):
+        def client(address):
+            return TestClient(s.app, base_url=s.origin, client=(address, 1),
+                              headers={"origin": s.origin, "X-Relay": "1"})
+
+        def attempt(address, password="wrong"):
+            return client(address).post(
+                "/auth/password", json={"username": "owner", "password": password}).status_code
+
+        # Addresses in one IPv6 /64 are one client.
+        codes = [attempt(f"2001:db8::{n}") for n in range(1, 14)]
+        self.assertEqual(codes, [403] * 8 + [429] * 5)
+        self.assertEqual(attempt("192.0.2.1", self.password), 200)
+        with self.owner.open() as db:
+            db.executemany("INSERT INTO failures VALUES(?,?)",
+                           [(f"client-{n}", self.otp_now()) for n in range(auth.TOTAL_FAILURES)])
+        self.assertEqual(attempt("192.0.2.1", self.password), 429)
+
+    def test_wrong_codes_have_their_own_total(self):
+        self.primary()
+        with self.owner.open() as db:
+            db.executemany("INSERT INTO failures VALUES(?,?)",
+                           [(f"code:client-{n}", self.otp_now()) for n in range(auth.CODE_FAILURES)])
+        self.assertEqual(self.client.post("/auth/totp", json={"code": self.otp.now()}).status_code, 429)
+        # Password and passkey stay open: 409 means only that no passkey exists yet.
+        self.assertEqual(self.client.post("/auth/passkey/verify/options", json={}).status_code, 409)
+        self.primary()
+
+    def test_dropped_upload_gets_an_answer(self):
+        sent = []
+
+        async def receive():
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            sent.append(message)
+
+        host = urlsplit(s.origin).netloc.encode()
+        scope = {"type": "http", "method": "POST", "path": "/ask", "raw_path": b"/ask", "query_string": b"",
+                 "headers": [(b"host", host), (b"origin", s.origin.encode()), (b"x-relay", b"1")]}
+        asyncio.run(s.app(scope, receive, send))
+
+    def test_body_is_bounded_and_read_before_the_session_check(self):
+        self.login()
+        self.assertEqual(self.client.post("/ask", content=b"x" * (s.BODY_LIMIT + 1)).status_code, 413)
+
+        def chunks():
+            for _ in range(3):
+                yield b"x" * (s.BODY_LIMIT // 2)
+
+        self.assertEqual(self.client.post("/ask", content=chunks()).status_code, 413)
+        body = json.dumps({"agent": "Demo", "text": "hello"}).encode()
+
+        def slow():
+            yield body[:5]
+            with self.owner.open() as db:
+                db.execute("DELETE FROM sessions")
+            yield body[5:]
+
+        self.assertEqual(self.client.post("/ask", content=slow()).status_code, 401)
+
+    def test_unfinished_body_times_out(self):
+        sent = []
+
+        async def receive():
+            await asyncio.sleep(5)
+
+        async def send(message):
+            sent.append(message)
+
+        with patch.object(s, "BODY_SECONDS", 0.01):
+            asyncio.run(s.WholeBody(None)({"type": "http", "method": "POST"}, receive, send))
+        self.assertEqual(sent[0]["status"], 408)
+
+    def connect(self):
+        r = self.client.post("/connect/route0")
+        self.assertEqual(r.json(), {"url": "https://provider.invalid/authorize"})
 
     def test_oauth_callback_bound_and_clears_history(self):
         from fastapi.responses import RedirectResponse
@@ -248,7 +343,8 @@ class OwnerTests(test_relay.WebFixture):
 
         self.login()
         provider = Mock()
-        provider.authorize_redirect = AsyncMock(return_value=RedirectResponse("/"))
+        provider.authorize_redirect = AsyncMock(
+            return_value=RedirectResponse("https://provider.invalid/authorize"))
         provider.authorize_access_token = AsyncMock(return_value={})
         registry = Mock()
         registry.create_client.return_value = provider
@@ -260,17 +356,21 @@ class OwnerTests(test_relay.WebFixture):
             patch.dict(s.app.state.oauth_pending),
         ):
             self.assertEqual(self.client.get("/return/route0").status_code, 403)
-            self.client.get("/connect/route0")
+            # A link or another site cannot start a connection.
+            self.assertEqual(self.client.get("/connect/route0").status_code, 404)
+            self.assertEqual(
+                self.client.post("/connect/route0", headers={"origin": "https://other.invalid"}).status_code, 403)
+            self.connect()
             self.assertEqual(self.client.get("/return/route0").status_code, 403)
             provider.authorize_access_token.return_value = {
                 "access_token": secrets.token_urlsafe(32)
             }
-            self.client.get("/connect/route0")
+            self.connect()
             s.app.state.oauth_pending.pop("test")
             self.assertEqual(self.client.get("/return/route0").status_code, 403)
             pr.history["web", "test"] = ["previous"]
             pr.history["mcp", "test"] = ["previous"]
-            self.client.get("/connect/route0")
+            self.connect()
             self.assertEqual(
                 self.client.get("/return/route0", follow_redirects=False).status_code,
                 307,

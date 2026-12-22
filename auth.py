@@ -3,6 +3,7 @@
 import argparse
 import getpass
 import hashlib
+import ipaddress
 import json
 import logging
 import os
@@ -31,6 +32,13 @@ from webauthn.helpers.structs import (
 HASHER = PasswordHasher()
 STEP_SECONDS = 300
 SESSION_SECONDS = 14 * 86400
+# Failed attempts in ten minutes. One client must never be able to lock the owner out, so the
+# total only stops an attack spread over many clients.
+CLIENT_FAILURES = 8
+TOTAL_FAILURES = 100
+# Six digits are guessable, so wrong authenticator codes keep their own low total. Reaching it
+# takes the password first, and signing in with a passkey still works.
+CODE_FAILURES = 10
 router = APIRouter()
 logger = logging.getLogger("uvicorn.error")
 SCHEMA = """
@@ -61,6 +69,29 @@ def audit(action, outcome, client="-", actor="owner"):
 
 def digest(value):
     return hashlib.sha256(value.encode()).digest()
+
+
+def client_key(req):
+    """The address that failures count against; one IPv6 network counts as one client."""
+    host = req.client.host if req.client else "-"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if address.version == 4:
+        return host
+    if address.ipv4_mapped:
+        return str(address.ipv4_mapped)
+    return str(ipaddress.ip_network((int(address), 64), strict=False))
+
+
+def new_challenge():
+    """A random challenge that carries its own expiry time."""
+    return int(time.time() + STEP_SECONDS).to_bytes(8, "big") + secrets.token_bytes(32)
+
+
+def fresh(challenge):
+    return bool(challenge) and int.from_bytes(challenge[:8], "big") > time.time()
 
 
 def otp_counter(seed, code):
@@ -259,7 +290,9 @@ class OwnerAuth:
     @contextmanager
     def attempt(self, req, action, phase=None):
         """Serialize checks and rate counters; consume a failed challenge even on errors."""
-        client = req.client.host if req.client else "-"
+        client = client_key(req)
+        code = action in ("totp", "register")
+        counted = "code:" + client if code else client
         now = int(time.time())
         failed = False
         if not self.ready():
@@ -268,26 +301,34 @@ class OwnerAuth:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM failures WHERE stamp<=?", (now - 600,))
             counts = db.execute(
-                "SELECT count(*),sum(client=?) FROM failures", (client,)
+                "SELECT count(*),sum(client=?),sum(client LIKE 'code:%') FROM failures", (counted,)
             ).fetchone()
-            if counts[0] >= 10 or (counts[1] or 0) >= 8:
+            if counts[0] >= TOTAL_FAILURES or (code and (counts[2] or 0) >= CODE_FAILURES) or (counts[1] or 0) >= CLIENT_FAILURES:
                 audit(action, "throttled", client, "unknown")
                 raise HTTPException(429, "Too many attempts. Try again later.")
             session = self.session(req, db)
             if phase and (not session or session["phase"] != phase):
                 raise HTTPException(401, "Please sign in again.")
-            if phase == "active" and session["created"] + STEP_SECONDS <= now:
-                raise HTTPException(403, "Sign out and sign in again to add a passkey.")
             try:
                 yield db, db.execute("SELECT * FROM owner").fetchone(), session
             except InvalidLogin:
-                db.execute("INSERT INTO failures VALUES(?,?)", (client, now))
+                db.execute("INSERT INTO failures VALUES(?,?)", (counted, now))
                 failed = True
         if failed:
             audit(action, "failed", client, "unknown")
             raise HTTPException(
-                403, "Sign-in failed. Check your details and try again."
+                403,
+                "Passkey not added. Wait for a new code and try again."
+                if action == "register"
+                else "Sign-in failed. Check your details and try again.",
             )
+
+    def use_code(self, db, owner, code):
+        """Accept an authenticator code once."""
+        counter = otp_counter(self.seed(owner), code)
+        if counter <= owner["last_counter"]:
+            raise InvalidLogin
+        db.execute("UPDATE owner SET last_counter=?", (counter,))
 
     def primary(self, req, response, valid_oidc=False, data=None):
         with self.attempt(req, "primary") as (db, owner, _):
@@ -326,16 +367,13 @@ def password(req: Request, response: Response, data: dict):
 def totp(req: Request, response: Response, data: dict):
     auth = req.app.state.auth
     with auth.attempt(req, "totp", "second") as (db, owner, _):
-        counter = otp_counter(auth.seed(owner), data.get("code"))
-        if counter <= owner["last_counter"]:
-            raise InvalidLogin
-        db.execute("UPDATE owner SET last_counter=?", (counter,))
+        auth.use_code(db, owner, data.get("code"))
         auth.rotate(db, req, response, "active")
     return {}
 
 
 @router.post("/auth/passkey/{purpose}/options")
-def options(req: Request, purpose: str):
+def options(req: Request, purpose: str, data: dict):
     auth = req.app.state.auth
     if purpose not in ("register", "verify"):
         raise HTTPException(404)
@@ -349,12 +387,15 @@ def options(req: Request, purpose: str):
         if register:
             if len(ids) >= 8:
                 raise HTTPException(409, "Passkey limit reached.")
+            # A signed-in browser alone is not enough to add a way to sign in.
+            auth.use_code(db, owner, data.get("code"))
             opts = webauthn.generate_registration_options(
                 rp_id=auth.rp,
                 rp_name="RelaySynergy",
                 user_name=owner["name"],
                 user_id=owner["handle"],
                 exclude_credentials=ids,
+                challenge=new_challenge(),
                 timeout=STEP_SECONDS * 1000,
                 authenticator_selection=AuthenticatorSelectionCriteria(
                     user_verification=UserVerificationRequirement.REQUIRED
@@ -368,6 +409,7 @@ def options(req: Request, purpose: str):
             opts = webauthn.generate_authentication_options(
                 rp_id=auth.rp,
                 allow_credentials=ids,
+                challenge=new_challenge(),
                 timeout=STEP_SECONDS * 1000,
                 user_verification=UserVerificationRequirement.REQUIRED,
             )
@@ -390,7 +432,7 @@ def finish(req: Request, response: Response, purpose: str, data: dict):
             "UPDATE sessions SET challenge=NULL, purpose=NULL WHERE digest=?",
             (session["digest"],),
         )
-        if purpose != session["purpose"] or not session["challenge"]:
+        if purpose != session["purpose"] or not fresh(session["challenge"]):
             raise InvalidLogin
         expected = dict(
             credential=data,

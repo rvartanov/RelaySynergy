@@ -391,8 +391,19 @@ function service(item) {
   for (const name of item.env) keyBlock(name, item, body);
   if (item.oauth && /^route[0-9]+$/.test(item.oauth)) {
     const links = node("div", undefined, "links");
-    const link = node("a", item.forget ? t("Sign in again") : t("Sign in (OAuth)"), "connect");
-    link.href = "/connect/" + item.oauth;
+    const link = node("button", item.forget ? t("Sign in again") : t("Sign in (OAuth)"), "connect");
+    link.type = "button";
+    link.onclick = async () => {
+      link.disabled = true;
+      try {
+        location.href = (await post("connect/" + item.oauth)).url;
+      } catch {
+        link.disabled = false;
+        problem.textContent = t("Connecting did not start. Refresh the page and try again.");
+      }
+    };
+    const problem = node("span", undefined, "meta");
+    problem.setAttribute("role", "status");
     links.append(link);
     if (item.forget) {
       const forget = node("button", t("Sign out here"), "quiet");
@@ -403,7 +414,7 @@ function service(item) {
       };
       links.append(forget);
     }
-    body.append(links);
+    body.append(links, problem);
   } else if (item.setup === "provider" && item.status === "client") {
     const off = node("button", t("Sign in (OAuth)"));
     off.disabled = true;
@@ -480,21 +491,30 @@ function accountSection() {
   line.append(node("strong", t("Account security")), node("span", t("Passkeys and sign-out"), "meta"));
   head.append(icon, line);
   const body = node("div", undefined, "body");
-  body.append(node("p", t("Add a passkey within five minutes of signing in. Your authenticator still works. Other sessions will end.")));
+  body.append(node("p", t("Adding a passkey takes a new code from your authenticator, which keeps working. Other sessions will end.")));
   const result = node("p", undefined, "meta");
   result.setAttribute("role", "status");
   const links = node("div", undefined, "links");
+  const form = node("form", undefined, "add"), label = node("label", t("Authenticator code")), code = node("input");
+  code.id = label.htmlFor = "passkey-code";
+  code.inputMode = "numeric";
+  code.autocomplete = "one-time-code";
+  code.pattern = "[0-9]{6}";
+  code.maxLength = 6;
+  code.required = true;
   const add = node("button", t("Add a passkey"));
-  add.type = "button";
-  add.onclick = async () => {
+  form.append(label, code, add);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
     add.disabled = true;
     result.textContent = "";
     try {
-      await passkey(post, true);
+      await passkey(post, true, code.value);
       result.textContent = t("Passkey added.");
     } catch (err) {
       result.textContent = t(err.message);
     } finally {
+      code.value = "";
       add.disabled = false;
     }
   };
@@ -504,8 +524,8 @@ function accountSection() {
     await post("logout").catch(() => {});
     location.href = "/";
   };
-  links.append(add, out);
-  body.append(links, result);
+  links.append(out);
+  body.append(form, result, links);
   el.append(head, body);
   list.append(el);
   return section;

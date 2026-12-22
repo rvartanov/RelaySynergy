@@ -73,7 +73,7 @@ class Browser:
 
 
 class LiveDispatch(unittest.IsolatedAsyncioTestCase):
-    async def run_call(self, rt, reply="reply"):
+    async def run_call(self, rt, reply="reply", still_owner=None):
         self.browser = Browser()
         with (
             patch.object(bridge, "connect", return_value=rt),
@@ -81,7 +81,8 @@ class LiveDispatch(unittest.IsolatedAsyncioTestCase):
             patch.object(bridge, "ask", AsyncMock(return_value=reply)) as ask,
         ):
             self.ask = ask
-            await asyncio.wait_for(bridge.realtime(self.browser, "Muse", "en", "marin"), 5)
+            await asyncio.wait_for(bridge.realtime(
+                self.browser, "Muse", "en", "marin", still_owner or AsyncMock()), 5)
         return [c.args[0] for c in ask.await_args_list]
 
     async def test_one_dispatch_per_spoken_turn(self):
@@ -164,6 +165,12 @@ class LiveDispatch(unittest.IsolatedAsyncioTestCase):
 
         rt = Upstream([spoken("a"), spoken("b")], reply)
         self.assertEqual(await self.run_call(rt), ["hello", "hello"])
+
+    async def test_nothing_is_sent_after_sign_out(self):
+        rt = Upstream([spoken("a")], lambda request: [done(request, call())])
+        with self.assertRaises(bridge.Problem):
+            await self.run_call(rt, still_owner=AsyncMock(side_effect=bridge.Problem("Signed out.")))
+        self.ask.assert_not_awaited()
 
     async def test_unusable_turn_says_nothing_was_sent(self):
         for kwargs in ({}, {"status": "incomplete"}):

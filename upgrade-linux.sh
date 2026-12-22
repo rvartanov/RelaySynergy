@@ -7,6 +7,7 @@ umask 077
 exec python3 -I - "$@" <<'PY'
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,7 @@ parser.add_argument("revision", help="full trusted SHA of a descendant of the in
 parser.add_argument("--system", action="store_true", help="system unit, still run as its unprivileged user")
 parser.add_argument("--init-owner", action="store_true", help="interactive first-time enrollment before cutover")
 parser.add_argument("--muse-wheel", type=Path, help="trusted local Muse SDK wheel for the new environment")
+parser.add_argument("--muse-sha256", help="reviewed SHA-256 of that wheel; required with --muse-wheel")
 args = parser.parse_args()
 root = Path.cwd()
 unit = "relaysynergy.service"
@@ -143,8 +145,9 @@ def prepare(src, venv):
     sp.check_call([*pip, "install", "--only-binary=:all:", "--require-hashes",
                    "-r", "requirements-local.lock"], cwd=src, env=env)
     if args.muse_wheel:
-        wheel = args.muse_wheel.resolve(strict=True)
-        require(wheel.suffix == ".whl", "Expected an operator-reviewed Muse wheel.")
+        # The very bytes that were checked, not whatever the file holds by now.
+        wheel = src.parent / args.muse_wheel.name
+        wheel.write_bytes(muse_content)
         sp.check_call([*pip, "install", "--no-index", "--no-deps", wheel], cwd=src, env=env)
     sp.check_call([*pip, "check"], cwd=src, env=env)
     sdk = ["-I", "-c", "import importlib.util as u;print(bool(u.find_spec('musegadget')))"]
@@ -192,6 +195,15 @@ def interrupt(signum, frame):
 
 require(os.geteuid() != 0, "Never run the updater as root.")
 require(re.fullmatch(r"[a-f0-9]{40}", rev), "Expected a full 40-character commit SHA.")
+require(bool(args.muse_wheel) == bool(args.muse_sha256)
+        and re.fullmatch(r"[a-fA-F0-9]{64}", args.muse_sha256 or "0" * 64),
+        "Give --muse-wheel together with its reviewed --muse-sha256.")
+if args.muse_wheel:
+    require(args.muse_wheel.suffix == ".whl" and args.muse_wheel.is_file(),
+            "Expected an operator-reviewed Muse wheel.")
+    muse_content = args.muse_wheel.read_bytes()
+    require(hashlib.sha256(muse_content).hexdigest() == args.muse_sha256.lower(),
+            "The Muse wheel does not match --muse-sha256.")
 require(output("git", "rev-parse", "--show-toplevel") == str(root), "Run from the installed Git root.")
 require(sys.version_info[:2] in ((3, 11), (3, 12)), "Use Python 3.11 or 3.12.")
 require(shutil.which("ffmpeg"), "Install ffmpeg before upgrading.")

@@ -22,7 +22,14 @@ import test_relay
 
 class OwnerTests(test_relay.WebFixture):
     def test_bootstrap_and_recovery(self):
-        self.assertEqual(self.client.get("/health").json(), {"ready": True})
+        self.assertEqual(
+            self.client.get("/health").json(),
+            {
+                "ready": True,
+                "status": "pass",
+                "checks": {"sign-in": [{"status": "pass"}]},
+            },
+        )
         raw = self.owner.db.read_bytes()
         self.assertNotIn(self.otp.secret.encode(), raw)
         self.assertNotIn(self.password.encode(), raw)
@@ -39,7 +46,9 @@ class OwnerTests(test_relay.WebFixture):
         )
         self.assertEqual(self.client.post("/ask", json={}).status_code, 401)
         self.owner.key_path.write_bytes(secrets.token_bytes(32))
-        self.assertEqual(self.client.get("/health").status_code, 503)
+        broken = self.client.get("/health")
+        self.assertEqual((broken.status_code, broken.json()["ready"]), (503, False))
+        self.assertEqual(broken.json()["status"], "fail")
         self.assertEqual(self.client.post("/auth/password", json={}).status_code, 503)
 
     def test_session_and_csrf(self):

@@ -54,6 +54,7 @@ KEY_FIELDS = {p.key: {"model": partial(ai_list.start_model, p)} for p in ai_list
 }
 MODEL_URLS = {p.key: p.models_url for p in ai_list.PROVIDERS} | {"OPENAI_API_KEY": "https://api.openai.com/v1/models"}
 MAX_MODELS = 500
+LIST_AGE = 12 * 3600  # seconds before a provider's model list is asked for again
 
 
 def _voice_models(ids):
@@ -263,6 +264,7 @@ class KeyStore:
                         "models": self._models(name, item),
                         "catalog": item.get("catalog") if isinstance(item.get("catalog"), dict) else {},
                         "fetched": item.get("fetched"),
+                        "old": self._old(name, item),
                         "defaults": {f: d() for f, d in _fields(name).items()},
                         "levels": self._levels(name, item),
                     }
@@ -308,6 +310,15 @@ class KeyStore:
         # The level belongs to the model: one the model does not take becomes the nearest it does.
         level = ai_list.nearest(chosen.get("effort"), KeyStore._levels(name, item))
         return models | ({"effort": level} if level else {})
+
+    @staticmethod
+    def _old(name, item):
+        """Whether this key's model list is missing or due for a fresh look."""
+        if not _fields(name):
+            return False
+        fetched = item.get("fetched")
+        age = time.time() - fetched if isinstance(fetched, int) else -1
+        return not 0 <= age < LIST_AGE
 
     @staticmethod
     def _levels(name, item):

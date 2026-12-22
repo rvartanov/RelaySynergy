@@ -352,6 +352,21 @@ class KeyTests(unittest.TestCase):
         providers.refresh_builtin()
         self.assertIn("Grok", providers.routes)
 
+    def test_model_list_is_old_after_twelve_hours(self):
+        def old(name):
+            return self.entry(name)["items"][0]["old"]
+
+        ident = self.add("XAI_API_KEY")
+        self.assertTrue(old("XAI_API_KEY"))
+        now = 1_800_000_000
+        with patch.object(relay_keys.time, "time", return_value=now):
+            self.store.set_catalog("XAI_API_KEY", ident, {"model": ["grok-a"], "levels": {}})
+        for hours, expected in ((0, False), (11, False), (12, True), (-1, True)):
+            with patch.object(relay_keys.time, "time", return_value=now + hours * 3600):
+                self.assertEqual(old("XAI_API_KEY"), expected, hours)
+        self.add("ELEVENLABS_KEY")
+        self.assertFalse(old("ELEVENLABS_KEY"))  # no model choice, so no list to fetch
+
     def test_large_model_lists_make_room(self):
         ids = [self.add("OPENROUTER_API_KEY", label=str(n)) for n in range(relay_keys.MAX_PER_NAME)]
         models = [f"maker/a-model-with-a-long-name-{n}" for n in range(relay_keys.MAX_MODELS)]

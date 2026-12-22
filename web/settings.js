@@ -274,7 +274,7 @@ function keyModels(name, k, box) {
     form.append(label);
   }
   if (!keys.demo && k.readable) {
-    const refresh = node("button", t("Fetch models"), "quiet");
+    const refresh = node("button", t("Refresh model list"), "quiet");
     refresh.type = "button";
     refresh.onclick = () => load({ keys: { action: "models", name, id: k.id } },
       t("Model list updated."));
@@ -561,6 +561,27 @@ async function send(url, body) {
   return response.json();
 }
 
+// Best effort: without an answer the earlier list stays.
+const asked = new Set();
+function fetchList(name, id) {
+  asked.add(id);
+  return send("/api/keys", { action: "models", name, id }).then(() => true, () => false);
+}
+
+// Model lists older than twelve hours are fetched again, once per visit and in the background.
+async function freshen() {
+  if (!keys || keys.demo) return;
+  const due = keys.names.flatMap((e) => e.items
+    .filter((k) => k.id === e.active && k.old && k.readable && !asked.has(k.id))
+    .map((k) => fetchList(e.name, k.id)));
+  if (!(await Promise.all(due)).some(Boolean) || busy) return;
+  const response = await fetch("/api/keys", { cache: "no-store" }).catch(() => null);
+  // Never redraw a card that someone is working in; the next refresh shows the new list.
+  if (!response?.ok || busy || document.querySelector("#services details[open]")) return;
+  keys = await response.json();
+  if (!busy && !document.querySelector("#services details[open]")) render();
+}
+
 async function load(change, done) {
   if (busy) return;
   busy = true;
@@ -572,7 +593,11 @@ async function load(change, done) {
       const result = await send("/api/keys", change.keys);
       // A new key: ask its provider right away which models it may use (best effort).
       if (change.keys.action === "add" && MODEL_KEYS.includes(change.keys.name))
-        await send("/api/keys", { action: "models", name: change.keys.name, id: result.id }).catch(() => {});
+        await fetchList(change.keys.name, result.id);
+      // Another key: its own model list belongs with it.
+      const next = change.keys.action === "select" && keys?.names.find((e) => e.name === change.keys.name)
+        ?.items.find((k) => k.id === change.keys.id);
+      if (next?.old && next.readable) await fetchList(change.keys.name, next.id);
     }
     if (change?.settings) await send("/api/settings", change.settings);
     if (!languageLoaded) {
@@ -590,6 +615,7 @@ async function load(change, done) {
     keys = keyResponse.ok ? await keyResponse.json() : null;
     updated = clock(new Date());
     render();
+    freshen();
     $("notice").textContent = done || (keys ? "" : t("Keys could not be read right now."));
   } catch (e) {
     $("notice").dataset.error = "true";

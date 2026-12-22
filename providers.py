@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+import httpx2
 from dotenv import load_dotenv
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -208,20 +209,17 @@ async def request(name, suffix="", **kw):
 
 async def tool(name, text):
     r = routes[name]
-    async with httpx.AsyncClient(headers=headers(name), timeout=120) as client:
-        async with streamable_http_client(r["url"], http_client=client) as (
-            read,
-            write,
-            _,
-        ):
+    async with httpx2.AsyncClient(headers=headers(name), timeout=120) as client:
+        async with streamable_http_client(r["url"], http_client=client) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 result = await session.call_tool(
                     r["tool"], {**r.get("arguments", {}), r.get("field", "text"): text}
                 )
-                if result.isError:
-                    raise Problem("Remote tool failed.")
-                return "\n".join(c.text for c in result.content if c.type == "text")
+    # Outside the clients: their task groups would wrap the message in an exception group.
+    if result.is_error:
+        raise Problem("Remote tool failed.")
+    return "\n".join(c.text for c in result.content if c.type == "text")
 
 
 async def chat(name, text, channel="web"):

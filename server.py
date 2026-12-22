@@ -21,7 +21,8 @@ from fastapi import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -33,6 +34,7 @@ import relay_prefs
 from relay_settings import settings_router
 
 logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpx2").setLevel(logging.WARNING)  # MCP and OAuth clients
 logging.getLogger("websockets").setLevel(logging.WARNING)
 origin = b.env("ORIGIN", "http://127.0.0.1:8787").rstrip("/")
 token_hash = b.env("MCP_TOKEN_SHA256", "")
@@ -53,23 +55,21 @@ if oidc:
             "token_endpoint_auth_method": "client_secret_post" if secret else "none",
         },
     )
-mcp = FastMCP(
-    "RelaySynergy",
-    streamable_http_path="/",
-    stateless_http=True,
-    json_response=True,
-    transport_security=TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=[urlsplit(origin).netloc],
-        allowed_origins=[origin],
-    ),
-)
+mcp = MCPServer("RelaySynergy")
+
+
+async def relay(text, agent="Muse"):
+    """Ask for an MCP client. Only our own messages, such as "Delivery uncertain", reach it."""
+    try:
+        return await b.ask(text, agent, "mcp")
+    except b.Problem as exc:
+        raise ToolError(str(exc)) from exc
 
 
 @mcp.tool()
 async def ask_muse(text: str) -> str:
     """Send one user-authorized message to the personal Muse main chat. May trigger actions. Never retry automatically."""
-    return await b.ask(text, channel="mcp")
+    return await relay(text)
 
 
 @mcp.tool()
@@ -82,8 +82,8 @@ async def list_agents() -> list[str]:
 async def ask_agent(agent: str, text: str) -> str:
     """Forward an explicitly requested turn. May trigger agent actions. Do not retry."""
     if agent not in agents():
-        raise b.Problem("Unknown agent")
-    return await b.ask(text, agent, "mcp")
+        raise ToolError("Unknown agent")
+    return await relay(text, agent)
 
 
 def agents():
@@ -132,7 +132,16 @@ for index, (name, r) in enumerate(pr.routes.items()):
     )
 
 
-remote = mcp.streamable_http_app()
+remote = mcp.streamable_http_app(
+    streamable_http_path="/",
+    stateless_http=True,
+    json_response=True,
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[urlsplit(origin).netloc],
+        allowed_origins=[origin],
+    ),
+)
 
 
 @asynccontextmanager

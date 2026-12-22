@@ -27,6 +27,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.middleware.sessions import SessionMiddleware
 
+import ai_list
 import auth
 import bridge as b
 import providers as pr
@@ -103,7 +104,11 @@ async def ask_agent(agent: str, text: str) -> str:
 
 
 def agents():
-    return ["Demo"] if b.demo else ["Muse"] + pr.names("chat", "anthropic", "mcp")
+    if b.demo:
+        return ["Demo"]
+    found = pr.names("chat", "anthropic", "mcp")
+    known = [p.name for p in ai_list.PROVIDERS if p.name in found]
+    return ["Muse", *known, *(n for n in found if n not in known)]
 
 
 def speech():

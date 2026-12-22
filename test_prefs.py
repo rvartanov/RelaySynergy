@@ -49,7 +49,7 @@ class PrefsTests(unittest.TestCase):
         app = FastAPI()
         app.include_router(
             settings.settings_router(
-                origin=ORIGIN, owner=lambda req: True, connections={}, oidc=False, incoming=False
+                origin=ORIGIN, owner=lambda req: True, connections={}, oidc=False, incoming=lambda: False
             )
         )
         self.client = TestClient(app, base_url=ORIGIN, headers=HEADERS)

@@ -111,6 +111,23 @@ class Web(WebFixture):
             self.assertEqual(turns[-2]["speak"], "Demo · Hallo")
             self.assertTrue(turns[-1]["done"])
 
+    def test_mcp_credential_expires(self):
+        day = s.end_of_day("2027-06-30")
+        self.assertEqual(day, 1814400000)
+        for unset in (None, ""):
+            self.assertEqual(s.end_of_day(unset), float("inf"))
+        with self.assertLogs("uvicorn.error", "ERROR"):
+            for wrong in ("30-06-2027", " ", "9999-12-31"):
+                self.assertEqual(s.end_of_day(wrong), 0)
+
+    def test_settings_show_an_expired_mcp_credential(self):
+        self.login()
+        for end, status in ((float("inf"), "configured"), (0, "missing")):
+            with patch.object(s, "token_end", end):
+                services = self.client.get("/api/settings").json()["services"]
+                inbound = next(i for i in services if i["setup"] == "inbound")
+                self.assertEqual(inbound["status"], status)
+
     def test_mcp(self):
         with self.client as c:
             self.assertEqual(c.post("/mcp/").status_code, 401)
@@ -118,6 +135,11 @@ class Web(WebFixture):
                 "Accept": "application/json, text/event-stream",
                 "Authorization": "Bearer " + self.token,
             }
+            call = dict(jsonrpc="2.0", method="tools/list", id=1)
+            day = s.end_of_day("2027-06-30")
+            for now, status in ((day - 1, 200), (day, 401)):
+                with patch.object(s, "token_end", day), patch.object(s.time, "time", return_value=now):
+                    self.assertEqual(c.post("/mcp/", headers=headers, json=call).status_code, status)
             r = c.post(
                 "/mcp/",
                 headers=headers,

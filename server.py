@@ -6,6 +6,7 @@ import time
 import secrets
 import sys
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -39,6 +40,20 @@ logging.getLogger("httpx2").setLevel(logging.WARNING)  # MCP and OAuth clients
 logging.getLogger("websockets").setLevel(logging.WARNING)
 origin = b.env("ORIGIN", "http://127.0.0.1:8787").rstrip("/")
 token_hash = b.env("MCP_TOKEN_SHA256", "")
+
+
+def end_of_day(day):
+    """The moment after a YYYY-MM-DD day in UTC; no day is no end, an unreadable day is already over."""
+    if not day:
+        return math.inf
+    try:
+        return (datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc) + timedelta(days=1)).timestamp()
+    except (ValueError, OverflowError):
+        logging.getLogger("uvicorn.error").error("MCP_TOKEN_EXPIRES is not a YYYY-MM-DD date; incoming MCP is off")
+        return 0
+
+
+token_end = end_of_day(b.env("MCP_TOKEN_EXPIRES"))
 email = b.env("OWNER_EMAIL", "")
 cid = b.env("OPENAI_CLIENT_ID")
 oidc = bool(cid and email)
@@ -221,8 +236,9 @@ app.include_router(
         owner=lambda req: req.app.state.auth.phase(req) == "active",
         connections=connections,
         oidc=oidc,
-        incoming=len(token_hash) == 64
-        and all(c in "0123456789abcdef" for c in token_hash),
+        incoming=lambda: len(token_hash) == 64
+        and all(c in "0123456789abcdef" for c in token_hash)
+        and time.time() < token_end,
     )
 )
 app.add_middleware(WholeBody)
@@ -252,6 +268,7 @@ async def guard(req, call_next):
         if (
             scheme.lower() != "bearer"
             or len(credential) < 32
+            or time.time() >= token_end
             or not secrets.compare_digest(
                 auth.digest(credential).hex().encode(), token_hash.encode()
             )

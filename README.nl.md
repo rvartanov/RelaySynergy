@@ -8,7 +8,7 @@ RelaySynergy is een privé-spraakstudio en MCP-brug voor één eigenaar. Kies lo
 - **OpenAI Live:** realtime audio via de OpenAI API met de gekozen agent erachter. Dit is betaald API-gebruik en geen overname van een bestaande ChatGPT-oproep.
 - **Muse:** bij voorkeur via een [muse-mcp](https://github.com/niclydon/muse-mcp)-dienst naast de gekoppelde Muse Gadget SDK. Stel `MUSE_MCP_URL`, `MUSE_MCP_SECRET_FILE` (bestand met het origin secret, modus 600, buiten de checkout) en eventueel `MUSE_CHAT` (een toegestane chatnaam, standaard `Main chat`) in. RelaySynergy heeft dan geen toegang tot de gadget-socket of koppelgegevens nodig. Zonder `MUSE_MCP_URL` valt de brug terug op de musegadget-CLI.
 - **Muse Live:** de officiële Muse Gadget SDK met een gekoppeld apparaat en toegestane call. De Muse-app blijft verantwoordelijk voor koppelen.
-- **MCP:** lokale stdio of HTTP met een aparte inlog voor machinegebruik. De ChatGPT Live-route zonder aparte audio-API vereist een bruikbare MCP-koppeling in de betreffende ChatGPT-client; dit is een afzonderlijke acceptatietest.
+- **MCP:** lokale stdio of HTTP met een aparte inlog voor machinegebruik. Zet in `MCP_TOKEN_EXPIRES` (JJJJ-MM-DD) de laatste dag (UTC) waarop die inlog mag werken, bijvoorbeeld een half jaar vooruit; zonder datum verloopt hij niet. De ChatGPT Live-route zonder aparte audio-API vereist een bruikbare MCP-koppeling in de betreffende ChatGPT-client; dit is een afzonderlijke acceptatietest.
 
 Ga in de app naar [**Instellingen**](docs/settings.md) voor AI, spraak, Muse en MCP. OAuth start alleen bij daarvoor ingestelde diensten. Leg sleutels en modelbestanden bij de beheerder neer, niet in de repo of in een chat.
 

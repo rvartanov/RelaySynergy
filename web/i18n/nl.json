@@ -47,7 +47,7 @@
   "fast": "snel",
   "fastest": "snelst",
   "Fetch models": "Modellen ophalen",
-  "For trusted clients at /mcp/. Set MCP_TOKEN_SHA256 on the server. Not an OAuth gateway.": "Voor vertrouwde clients op /mcp/. Stel MCP_TOKEN_SHA256 op de server in. Geen OAuth-gateway.",
+  "For trusted clients at /mcp/. Set MCP_TOKEN_SHA256 on the server and check the date in MCP_TOKEN_EXPIRES. Not an OAuth gateway.": "Voor vertrouwde clients op /mcp/. Stel MCP_TOKEN_SHA256 op de server in en controleer de datum in MCP_TOKEN_EXPIRES. Geen OAuth-gateway.",
   "Forget the token for all sessions? Access at the service is not revoked.": "Token voor alle sessies vergeten? Toegang bij de dienst blijft bestaan.",
   "Hermes also needs HERMES_URL on the server. Add a key below if it asks for one.": "Hermes heeft ook HERMES_URL op de server nodig. Voeg hieronder een sleutel toe als die erom vraagt.",
   "Hide": "Verberg",

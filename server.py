@@ -306,7 +306,13 @@ async def guard(req, call_next):
 @app.get("/health")
 def health(req: Request):
     ready = req.app.state.auth.ready()
-    return JSONResponse({"ready": ready}, 200 if ready else 503)
+    status = "pass" if ready else "fail"
+    # The shape of application/health+json; anybody can read it, so only a status and a part
+    # name. "ready" is what the installer and the updater read.
+    return JSONResponse(
+        {"ready": ready, "status": status, "checks": {"sign-in": [{"status": status}]}},
+        200 if ready else 503,
+    )
 
 
 @app.get("/login")

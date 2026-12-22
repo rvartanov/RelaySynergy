@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- `/health` also says `status` and the part `sign-in`, in the shape the MegaVibe Dashboard reads. / `/health` geeft ook `status` en het onderdeel `sign-in`, in de vorm die het MegaVibe Dashboard leest.
 - `MCP_TOKEN_EXPIRES` gives the incoming MCP credential a last day. / `MCP_TOKEN_EXPIRES` geeft de inlog voor inkomend MCP een laatste dag.
 - CI checks the types of the app's own modules with mypy. / CI controleert de types van de eigen modules van de app met mypy.
 - Settings shows when it was last updated; the voice bars stay still for people who prefer less motion; CI checks sign-in, studio and Settings for accessibility. / Instellingen toont wanneer het is bijgewerkt; de spraakbalkjes bewegen niet bij voorkeur voor minder beweging; CI controleert inloggen, studio en Instellingen op toegankelijkheid.

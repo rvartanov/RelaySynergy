@@ -292,8 +292,7 @@ class OwnerAuth:
         """Serialize checks and rate counters; consume a failed challenge even on errors."""
         client = client_key(req)
         code = action in ("totp", "register")
-        if code:
-            client = "code:" + client
+        counted = "code:" + client if code else client
         now = int(time.time())
         failed = False
         if not self.ready():
@@ -302,7 +301,7 @@ class OwnerAuth:
             db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM failures WHERE stamp<=?", (now - 600,))
             counts = db.execute(
-                "SELECT count(*),sum(client=?),sum(client LIKE 'code:%') FROM failures", (client,)
+                "SELECT count(*),sum(client=?),sum(client LIKE 'code:%') FROM failures", (counted,)
             ).fetchone()
             if counts[0] >= TOTAL_FAILURES or (code and (counts[2] or 0) >= CODE_FAILURES) or (counts[1] or 0) >= CLIENT_FAILURES:
                 audit(action, "throttled", client, "unknown")
@@ -313,7 +312,7 @@ class OwnerAuth:
             try:
                 yield db, db.execute("SELECT * FROM owner").fetchone(), session
             except InvalidLogin:
-                db.execute("INSERT INTO failures VALUES(?,?)", (client, now))
+                db.execute("INSERT INTO failures VALUES(?,?)", (counted, now))
                 failed = True
         if failed:
             audit(action, "failed", client, "unknown")

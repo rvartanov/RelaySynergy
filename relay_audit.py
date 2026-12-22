@@ -9,11 +9,14 @@ import logging
 import os
 import re
 import time
+from collections.abc import Callable
+from pathlib import Path
 
 logger = logging.getLogger("uvicorn.error")
 KEEP_MONTHS = 13
 MONTH = re.compile(r"(\d{4})-(\d{2})\.jsonl")
-state_dir = None  # set by the server and the operator commands: returns the private directory
+# Set by the server and the operator commands: returns the private directory.
+state_dir: Callable[[], Path] | None = None
 
 
 def record(action, outcome, target="auth", actor="owner", client="-", level=logging.INFO):

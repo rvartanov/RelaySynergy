@@ -18,6 +18,8 @@ check in CI must stay green; do not try to get around them.
 - Every behaviour change adds a line under `## Unreleased / Niet uitgebracht` in
   `CHANGELOG.md`.
 - Names in code, tests, examples and docs are neutral: no people, agents or own machines.
+  CI checks the added lines (`tools/check_names.py`) and warns when the source changes without the
+  docs; when there is nothing to update, use the label `no-docs`.
 - Update the documentation in the same pull request as the code. Keep English and Dutch user documentation aligned. Interface text is English in the code and
   goes through `t(...)` (`web/i18n.js`); its Dutch lives in the catalogue `web/i18n/nl.json`
   (`test_i18n.py` checks it). Dates `dd-mm-yyyy`, 24-hour times.

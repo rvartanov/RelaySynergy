@@ -1,6 +1,8 @@
+import asyncio
 import gzip
 import os
 import secrets
+import socket
 import tempfile
 from pathlib import Path
 
@@ -10,7 +12,9 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 import httpx
+import uvicorn
 from fastapi.testclient import TestClient
+from mcp.server.mcpserver import MCPServer
 
 import bridge as b
 import providers as p
@@ -126,6 +130,14 @@ class Web(WebFixture):
             )
             self.assertEqual(r.status_code, 200, r.text)
             self.assertEqual(r.json()["result"]["content"][0]["text"], "Demo · Hi")
+            # The client must read why nothing came back, or it will simply try again.
+            for problem, told in ((b.Problem("Delivery uncertain."), True), (ValueError("internal"), False)):
+                with patch.object(b, "ask", AsyncMock(side_effect=problem)):
+                    r = c.post("/mcp/", headers=headers, json=dict(
+                        jsonrpc="2.0", method="tools/call", id=2,
+                        params=dict(name="ask_agent", arguments={"agent": "Demo", "text": "Hi"})))
+                self.assertTrue(r.json()["result"]["isError"])
+                self.assertEqual(str(problem) in r.text, told)
 
 
 class Studio(WebFixture):
@@ -172,6 +184,33 @@ class Keys(WebFixture):
             self.assertEqual(entry["items"][-1]["value"], fake)
             r = self.client.post("/api/keys", json={"action": "remove", "name": "OPENAI_API_KEY", "id": entry["items"][-1]["id"]})
             self.assertEqual(r.status_code, 200, r.text)
+
+
+class RemoteTool(unittest.IsolatedAsyncioTestCase):
+    async def test_reply_and_failure_over_http(self):
+        remote = MCPServer("Remote")
+
+        @remote.tool()
+        async def shout(text: str) -> str:
+            if text == "fail":
+                raise ValueError("internal")
+            return text.upper()
+
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            url = f"http://127.0.0.1:{sock.getsockname()[1]}/mcp"
+            running = uvicorn.Server(uvicorn.Config(remote.streamable_http_app(), log_level="critical"))
+            task = asyncio.create_task(running.serve(sockets=[sock]))
+            try:
+                while not running.started:
+                    await asyncio.sleep(0.01)
+                with patch.dict(p.routes, {"Remote": dict(kind="mcp", url=url, tool="shout")}):
+                    self.assertEqual(await p.chat("Remote", "hello"), "HELLO")
+                    with self.assertRaisesRegex(p.Problem, "Remote tool failed"):
+                        await p.chat("Remote", "fail")
+            finally:
+                running.should_exit = True
+                await task
 
 
 class Chain(unittest.IsolatedAsyncioTestCase):

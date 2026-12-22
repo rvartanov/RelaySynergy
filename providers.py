@@ -47,6 +47,20 @@ def key_model(name, field, default):
     return KEY_MODELS.get(name, {}).get(field) or default
 
 
+def key_is_elsewhere(provider):
+    """Whether the operator's own route sends this key name to another host.
+
+    Then the key was issued for that host, so the built-in provider never gets to see it.
+    """
+    host = urlsplit(provider.url).hostname
+    return any(
+        provider.key in (r.get("key"), *(r.get("settings_keys") or []))
+        and urlsplit(str(r.get("url", ""))).hostname != host
+        for name, r in routes.items()
+        if r is not BUILTIN.get(name)
+    )
+
+
 def refresh_builtin():
     """(Re)create the built-in routes from the current environment.
 
@@ -56,13 +70,15 @@ def refresh_builtin():
     """
     wanted = {}
     for p in ai_list.PROVIDERS:
-        if env(p.key):
+        if env(p.key) and not key_is_elsewhere(p):
             wanted[p.name] = dict(
                 kind=p.kind,
                 url=p.url,
                 model=key_model(p.key, "model", ai_list.start_model(p)),
                 key=p.key,
                 effort=key_model(p.key, "effort", None),
+                # Thinking counts too: a low limit could end the answer before its first word.
+                max_tokens=16000,
             )
     if env("HERMES_URL"):
         wanted["Hermes"] = dict(
@@ -227,16 +243,22 @@ async def tool(name, text):
     return "\n".join(c.text for c in result.content if c.type == "text")
 
 
+refused_levels: set = set()  # (route, model, level) a provider turned down since the start
+
+
 async def answer(name, body, level):
     """One answer. A model that refuses the thinking level gets the question once more without it."""
-    fields = ai_list.level_fields(name, body.pop("kind"), level)
+    refused = (name, body["model"], level)
+    fields = ai_list.level_fields(name, body.pop("kind"), None if refused in refused_levels else level)
     try:
         return (await request(name, json=body | fields)).json()
     except Problem as exc:
         # 400 is a refusal before any work, so nothing was answered twice.
         if not fields or exc.status != 400:
             raise
-    return (await request(name, json=body)).json()
+    data = (await request(name, json=body)).json()
+    refused_levels.add(refused)
+    return data
 
 
 async def chat(name, text, channel="web"):
@@ -255,8 +277,7 @@ async def chat(name, text, channel="web"):
                 else:
                     body = dict(kind=r["kind"], model=r["model"], messages=messages)
                     if r["kind"] == "anthropic":
-                        # Thinking counts too: a low limit could end the answer before its first word.
-                        body["max_tokens"] = 16000
+                        body["max_tokens"] = r.get("max_tokens", 2048)
                     data = await answer(name, body, r.get("effort"))
                     if r["kind"] == "anthropic":
                         if data.get("stop_reason") == "refusal":

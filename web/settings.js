@@ -263,7 +263,7 @@ function keyModels(name, k, box) {
     const offered = effort ? k.levels
       : [...new Set([k.models[field], k.defaults?.[field], ...list].filter(Boolean))];
     for (const m of offered) {
-      const gone = !effort && m === k.models[field] && list.length && !list.includes(m);
+      const gone = !effort && m === k.models[field] && m !== k.defaults?.[field] && list.length && !list.includes(m);
       const text = effort ? levelNames()[m] : gone ? t("{model} · not in the list any more", { model: m }) : m;
       select.add(new Option(text, m, false, m === k.models[field]));
     }

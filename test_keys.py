@@ -338,6 +338,30 @@ class KeyTests(unittest.TestCase):
             provider = ai_list.BY_KEY[name]
             self.assertEqual(httpx.URL(provider.url).host, host)
 
+    def test_key_of_the_operators_own_service_stays_there(self):
+        providers.routes["Corp"] = {"kind": "chat", "url": "https://llm.example.org/v1", "model": "m", "key": "XAI_API_KEY"}
+        ident = self.add("XAI_API_KEY")
+        self.assertNotIn("Grok", providers.routes)
+        with patch.object(relay_keys, "fetch_models", AsyncMock()) as fetch:
+            r = self.post({"action": "models", "name": "XAI_API_KEY", "id": ident})
+        self.assertGreaterEqual(r.status_code, 400)
+        fetch.assert_not_awaited()
+        self.assertEqual(self.entry("XAI_API_KEY")["items"][0]["models"], {})
+        # The operator's own route to the same provider changes nothing.
+        providers.routes["Corp"]["url"] = "https://api.grok.com/v1/chat/completions"
+        providers.refresh_builtin()
+        self.assertIn("Grok", providers.routes)
+
+    def test_large_model_lists_make_room(self):
+        ids = [self.add("OPENROUTER_API_KEY", label=str(n)) for n in range(relay_keys.MAX_PER_NAME)]
+        models = [f"maker/a-model-with-a-long-name-{n}" for n in range(relay_keys.MAX_MODELS)]
+        for ident in ids:
+            self.store.set_catalog("OPENROUTER_API_KEY", ident, {"model": models, "levels": {m: ["low", "high"] for m in models}})
+        self.assertLessEqual(self.store.path.stat().st_size, relay_keys.LIMIT)
+        items = self.entry("OPENROUTER_API_KEY")["items"]
+        self.assertTrue(all(i["readable"] for i in items))
+        self.assertEqual(items[-1]["catalog"]["model"], models)  # the active key keeps its list
+
     def test_google_prefix_and_odd_entries(self):
         found = self.fetch("GEMINI_API_KEY", [
             {"id": "models/gemini-3.8-flash"}, {"id": "models/gemini-3.1-flash-image"}, {"id": 3}, "x",

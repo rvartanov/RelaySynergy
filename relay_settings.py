@@ -195,6 +195,9 @@ def _inventory(oidc, incoming):
         ("Hermes", "Hermes", "hermes", "HERMES_KEY"),
         ("Local", None, "local", "LOCAL_AI_KEY"),
     ):
+        provider = ai_list.BY_KEY.get(name)
+        if provider and pr.key_is_elsewhere(provider):
+            continue
         route = pr.routes.get(label)
         if route is not None and route is not pr.BUILTIN.get(label):
             continue  # the operator's own provider of that name is listed with the others

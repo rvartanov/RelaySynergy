@@ -256,7 +256,7 @@ class Routes(unittest.IsolatedAsyncioTestCase):
             patch.dict(
                 p.routes,
                 {
-                    "A": dict(kind="anthropic", model="abc"),
+                    "A": dict(kind="anthropic", model="abc", max_tokens=16000),
                     "B": dict(kind="chat", model="hermes-agent"),
                 },
             ),
@@ -278,6 +278,7 @@ class Routes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(send.call_args.kwargs["json"]["messages"]), 1)
 
     async def test_thinking_level(self):
+        self.addCleanup(p.refused_levels.clear)
         p.history.clear()
         refused = p.Problem("no")
         refused.status = 400
@@ -306,6 +307,12 @@ class Routes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await p.chat("GPT", "again"), "ok")
             self.assertEqual(send.await_count, 2)
             self.assertNotIn("reasoning_effort", send.call_args.kwargs["json"])
+            # The refusal is remembered: the next question goes out once, without the level.
+            send.reset_mock()
+            send.side_effect = [answer]
+            self.assertEqual(await p.chat("GPT", "next"), "ok")
+            self.assertNotIn("reasoning_effort", send.call_args.kwargs["json"])
+            p.refused_levels.clear()
             # Any other failure may have been handled already, so it is never repeated.
             for status in (429, 500, None):
                 failed = p.Problem("no")

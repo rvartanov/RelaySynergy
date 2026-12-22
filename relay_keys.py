@@ -39,7 +39,7 @@ FIXED = (
 VALUE = re.compile(r"[\x21-\x7e]{8,4096}")
 LABEL = re.compile(r"[^\x00-\x1f\x7f]{0,60}")
 ID = re.compile(r"[0-9a-f]{16}")
-LIMIT = 1048576  # model lists of several hundred names per key
+LIMIT = 262144
 MAX_PER_NAME = 10
 NAME = re.compile(r"[A-Z_][A-Z0-9_]{0,127}")
 SERVER = "server"
@@ -64,6 +64,12 @@ def _voice_models(ids):
         "stt_model": picked(("transcribe", "whisper-1"), ("live", "realtime")),
         "realtime_model": picked(("realtime",), ("transcribe", "whisper", "translate")),
     }
+
+
+def _fields(name):
+    """The model choices a key offers; none for a key that belongs to the operator's own service."""
+    provider = ai_list.BY_KEY.get(name)
+    return {} if provider and pr.key_is_elsewhere(provider) else KEY_FIELDS.get(name, {})
 
 
 async def fetch_models(name, value):
@@ -181,6 +187,14 @@ class KeyStore:
         self._private()
         encoded = json.dumps(data).encode()
         if len(encoded) > LIMIT:
+            # Model lists can be fetched again, so those of keys not in use make room.
+            for entry in data["names"].values():
+                for item in self._items(entry):
+                    if item["id"] != entry.get("active"):
+                        item.pop("catalog", None)
+                        item.pop("fetched", None)
+            encoded = json.dumps(data).encode()
+        if len(encoded) > LIMIT:
             raise ValueError("Key storage would become too large")
         with tempfile.NamedTemporaryFile(dir=self.path.parent, delete=False) as file:
             tmp = Path(file.name)
@@ -249,7 +263,7 @@ class KeyStore:
                         "models": self._models(name, item),
                         "catalog": item.get("catalog") if isinstance(item.get("catalog"), dict) else {},
                         "fetched": item.get("fetched"),
-                        "defaults": {f: d() for f, d in KEY_FIELDS.get(name, {}).items()},
+                        "defaults": {f: d() for f, d in _fields(name).items()},
                         "levels": self._levels(name, item),
                     }
                 )
@@ -290,7 +304,7 @@ class KeyStore:
     @staticmethod
     def _models(name, item):
         chosen = item.get("models") if isinstance(item, dict) and isinstance(item.get("models"), dict) else {}
-        models = {f: chosen.get(f) or default() for f, default in KEY_FIELDS.get(name, {}).items()}
+        models = {f: chosen.get(f) or default() for f, default in _fields(name).items()}
         # The level belongs to the model: one the model does not take becomes the nearest it does.
         level = ai_list.nearest(chosen.get("effort"), KeyStore._levels(name, item))
         return models | ({"effort": level} if level else {})
@@ -299,7 +313,7 @@ class KeyStore:
     def _levels(name, item):
         """The thinking levels of this key's chosen model."""
         provider = ai_list.BY_KEY.get(name)
-        if provider is None or not isinstance(item, dict):
+        if provider is None or not isinstance(item, dict) or not _fields(name):
             return []
         chosen = item.get("models") if isinstance(item.get("models"), dict) else {}
         catalog = item.get("catalog") if isinstance(item.get("catalog"), dict) else {}
@@ -378,7 +392,7 @@ class KeyStore:
         def change(entry):
             item = next((i for i in entry["items"] if i["id"] == ident), None)
             level = field == "effort" and name in ai_list.BY_KEY
-            if item is None or not (level or field in KEY_FIELDS.get(name, {})):
+            if item is None or not (level or field in _fields(name)):
                 raise LookupError
             catalog = item.get("catalog") if isinstance(item.get("catalog"), dict) else {}
             offered = self._levels(name, item) if level else [*(catalog.get(field) or []), KEY_FIELDS[name][field]()]
@@ -522,7 +536,7 @@ def keys_router(*, origin, owner, store):
                     raise HTTPException(400)
                 store.set_model(name, ident, field, model)
             elif action == "models":
-                if name not in MODEL_URLS:
+                if name not in MODEL_URLS or not _fields(name):
                     raise HTTPException(400)
                 value = store.value_of(name, ident)
                 try:

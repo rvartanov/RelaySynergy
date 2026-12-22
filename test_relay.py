@@ -1,3 +1,4 @@
+import gzip
 import os
 import secrets
 import tempfile
@@ -173,6 +174,20 @@ class Keys(WebFixture):
             self.assertEqual(r.status_code, 200, r.text)
 
 
+class Chain(unittest.IsolatedAsyncioTestCase):
+    async def test_nothing_leaves_after_sign_out(self):
+        ws = AsyncMock()
+        ws.receive_bytes.return_value = bytes(48000)
+        signed_out = b.Problem("Signed out.")
+        # Signed out before the audio goes to a transcriber, and during the transcription.
+        for checks, heard in (([signed_out], 0), ([None, signed_out], 1)):
+            with (patch.object(b, "local_text", return_value="hello") as text,
+                  patch.object(b, "ask", AsyncMock()) as ask, self.assertRaises(b.Problem)):
+                await b.chain(ws, "Demo", "Whisper", "Device", "en", "", AsyncMock(side_effect=checks))
+            self.assertEqual(text.call_count, heard)
+            ask.assert_not_awaited()
+
+
 class Routes(unittest.IsolatedAsyncioTestCase):
     async def test_agents(self):
         p.history.clear()
@@ -200,6 +215,27 @@ class Routes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(send.call_args.kwargs["json"]["messages"]), 3)
             await p.chat("B", "other", "mcp")
             self.assertEqual(len(send.call_args.kwargs["json"]["messages"]), 1)
+
+    async def test_provider_answer_is_limited_by_received_bytes(self):
+        seen = []
+        real = httpx.AsyncClient
+
+        async def ask(content, headers=None):
+            def handler(request):
+                seen.append(request.headers["accept-encoding"])
+                return httpx.Response(200, headers=headers, stream=httpx.ByteStream(content))
+
+            fake = httpx.MockTransport(handler)
+            with (patch.dict(p.routes, {"X": dict(kind="chat", url="https://x.invalid")}),
+                  patch.object(p.httpx, "AsyncClient", lambda **kw: real(transport=fake, **kw))):
+                return await p.request("X", json={})
+
+        self.assertEqual((await ask(b'{"ok": 1}')).json(), {"ok": 1})
+        with self.assertRaises(p.Problem):
+            await ask(gzip.compress(b"{}"), headers={"content-encoding": "gzip"})
+        with self.assertRaises(p.Problem):
+            await ask(bytes(12 * 1024 * 1024 + 1))
+        self.assertEqual(set(seen), {"identity"})
 
     async def test_oauth(self):
         with patch.dict(p.routes, {"external": {"kind": "chat", "oauth": {}}}):

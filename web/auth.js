@@ -10,17 +10,23 @@ function translateAuth() {
   }
 }
 
-async function passkey(post, register) {
+async function passkey(post, register, code) {
   const operation = register ? "register" : "verify";
   const base = "auth/passkey/" + operation;
-  const opts = await post(base + "/options");
+  const opts = await post(base + "/options", register ? { code } : {});
   // Native JSON conversion avoids losing binary fields or leaking credentials to a CDN.
   const key = window.PublicKeyCredential;
   const parse = register ? key?.parseCreationOptionsFromJSON : key?.parseRequestOptionsFromJSON;
   if (!parse)
     throw Error(t("Use a recent browser or your authenticator."));
   const params = { publicKey: parse.call(key, opts) };
-  const credential = register ? await navigator.credentials.create(params) : await navigator.credentials.get(params);
+  if (!register) {
+    await post(base + "/finish", (await navigator.credentials.get(params)).toJSON());
+    return;
+  }
+  // The code is used up by now, so whatever goes wrong here takes a new one.
+  const credential = await navigator.credentials.create(params).catch(() => null);
+  if (!credential) throw Error("Passkey not added. Wait for a new code and try again.");
   await post(base + "/finish", credential.toJSON());
 }
 

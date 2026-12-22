@@ -131,10 +131,18 @@ async function init() {
   ])
     for (const v of values) select.add(new Option(v, v));
   for (const [id, name] of Object.entries(info.connections)) {
-    const a = document.createElement("a");
-    a.href = "/connect/" + id;
-    a.textContent = t("Connect {name}", { name });
-    $("connections").append(a);
+    const connect = document.createElement("button");
+    connect.type = "button";
+    connect.className = "secondary";
+    connect.textContent = t("Connect {name}", { name });
+    connect.onclick = async () => {
+      try {
+        location.href = (await post("connect/" + id)).url;
+      } catch {
+        state("Connecting did not start. Refresh the page and try again.");
+      }
+    };
+    $("connections").append(connect);
   }
   agent.onchange = () => {
     log.replaceChildren();

@@ -137,12 +137,13 @@ async def api(path, **kw):
         return r
 
 
-async def chain(ws, agent, stt, tts, lang, voice):
+async def chain(ws, agent, stt, tts, lang, voice, still_owner):
     await ws.send_json({"ready": True})
     while True:
         pcm = await ws.receive_bytes()
         if not 4800 <= len(pcm) <= 48000 * 45 or len(pcm) % 2:
             raise Problem("Invalid audio length.")
+        await still_owner()
         await ws.send_json({"state": "Transcribing"})
         audio = wav(pcm)
         if stt == "OpenAI":
@@ -163,6 +164,7 @@ async def chain(ws, agent, stt, tts, lang, voice):
             text = await asyncio.to_thread(local_text, audio, lang)
         if text:
             await ws.send_json({"you": text, "state": "Waiting for reply"})
+            await still_owner()
             reply = await ask(text, agent)
             await ws.send_json({"muse": reply, "state": "Speaking"})
             if tts == "OpenAI":
@@ -232,7 +234,7 @@ def realtime_session(lang, voice):
     }
 
 
-async def realtime(ws, agent, lang, voice):
+async def realtime(ws, agent, lang, voice, still_owner):
     # Every action needs its own spoken turn: a turn gives one response request, and the first
     # completion that names that request closes it. Repeated completions, tool calls in a
     # readback and responses we did not ask for match nothing and are dropped.
@@ -335,6 +337,7 @@ async def realtime(ws, agent, lang, voice):
                         raise Problem("Expected 1–8000 characters. Nothing sent.")
                     if dispatched >= 500:
                         raise Problem("Call turn limit reached. Start another call.")
+                    await still_owner()
                     dispatched += 1
                     await ws.send_json({"you": text, "state": "Waiting for reply"})
                     reply = await ask(text, agent)

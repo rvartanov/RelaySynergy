@@ -186,14 +186,20 @@ def headers(name):
 async def request(name, suffix="", **kw):
     async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10)) as client:
         async with client.stream(
-            "POST", routes[name]["url"] + suffix, headers=headers(name), **kw
+            "POST",
+            routes[name]["url"] + suffix,
+            headers=headers(name) | {"Accept-Encoding": "identity"},
+            **kw,
         ) as res:
             if not res.is_success:
                 raise Problem(
                     f"{name} returned HTTP {res.status_code}. Check configuration before retrying."
                 )
+            # Count the bytes as received: a small compressed answer could unpack to a huge one.
+            if res.headers.get("content-encoding", "identity").strip().lower() != "identity":
+                raise Problem(f"{name} sent a compressed answer. Nothing was read.")
             data = bytearray()
-            async for chunk in res.aiter_bytes(chunk_size=65536):
+            async for chunk in res.aiter_raw(chunk_size=65536):
                 if len(data) + len(chunk) > 12 * 1024 * 1024:
                     raise Problem("Provider response exceeded the size limit.")
                 data.extend(chunk)

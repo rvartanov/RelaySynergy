@@ -1,4 +1,5 @@
 """Offline release rehearsals: real Git, venv and updater; fake unit and curl."""
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -7,6 +8,7 @@ import subprocess as sp
 import sys
 import tempfile
 import unittest
+import zipfile
 
 SCRIPT = Path(__file__).with_name("upgrade-linux.sh").resolve()
 
@@ -208,6 +210,22 @@ sys.exit(0 if path.exists() else 1)
         self.assertIn("--init-owner", result.stderr)
         self.assertNotIn("stop ", self.log.read_text())
         self.assertFalse((self.repo / "state/auth.db").exists())
+
+    def test_muse_wheel_needs_its_digest(self):
+        wheel = self.repo.parent / "sdk-1-py3-none-any.whl"
+        wheel.write_bytes(b"not the reviewed wheel")
+        self.assertIn("--muse-sha256", self.upgrade(self.new, "--muse-wheel", str(wheel)).stderr)
+        result = self.upgrade(self.new, "--muse-wheel", str(wheel), "--muse-sha256", "0" * 64)
+        self.assertIn("does not match", result.stderr)
+        self.assertFalse(self.log.exists())
+        with zipfile.ZipFile(wheel, "w") as z:
+            z.writestr("sdk.py", "")
+            z.writestr("sdk-1.dist-info/METADATA", "Metadata-Version: 2.1\nName: sdk\nVersion: 1\n")
+            z.writestr("sdk-1.dist-info/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+            z.writestr("sdk-1.dist-info/RECORD", "")
+        digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+        self.upgrade(self.new, "--muse-wheel", str(wheel), "--muse-sha256", digest, success=True)
+        self.assertEqual(len(list((self.repo / ".venv/lib").glob("*/site-packages/sdk.py"))), 1)
 
     def test_reject_dirty_or_floating(self):
         self.upgrade("main")

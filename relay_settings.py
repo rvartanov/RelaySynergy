@@ -286,7 +286,7 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
     @router.get("/api/settings")
     async def inventory(req: Request):
         check(req)
-        items = _inventory(oidc, incoming)
+        items = _inventory(oidc, incoming())
         links = {
             name: key
             for key, name in connections.items()

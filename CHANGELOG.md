@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- `MCP_TOKEN_EXPIRES` gives the incoming MCP credential a last day. / `MCP_TOKEN_EXPIRES` geeft de inlog voor inkomend MCP een laatste dag.
 - CI checks the types of the app's own modules with mypy. / CI controleert de types van de eigen modules van de app met mypy.
 - Settings shows when it was last updated; the voice bars stay still for people who prefer less motion; CI checks sign-in, studio and Settings for accessibility. / Instellingen toont wanneer het is bijgewerkt; de spraakbalkjes bewegen niet bij voorkeur voor minder beweging; CI controleert inloggen, studio en Instellingen op toegankelijkheid.
 - Security events (sign-in, passkeys, keys, providers) are kept for 13 months in a private append-only log. / Beveiligingsgebeurtenissen (inloggen, passkeys, sleutels, aanbieders) blijven 13 maanden bewaard in een privélogboek waar de app alleen aan toevoegt.

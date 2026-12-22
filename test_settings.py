@@ -70,7 +70,7 @@ class SettingsTests(unittest.TestCase):
                 owner=lambda req: self.owner,
                 connections={"route1": "Calendar"},
                 oidc=False,
-                incoming=False,
+                incoming=lambda: False,
             )
         )
         return TestClient(app, base_url=ORIGIN)

@@ -51,7 +51,7 @@ function explanation(item) {
     whisper: t("Local recognition on this server. A larger model is more accurate but slower."),
     piper: t("Local speech with Piper. Voices installed: {count}. Pick the voice in the studio.", { count: item.count }),
     device: t("Playback uses a local voice for the selected language. Without a match, text only."),
-    inbound: t("For trusted clients at /mcp/. Set MCP_TOKEN_SHA256 on the server. Not an OAuth gateway."),
+    inbound: t("For trusted clients at /mcp/. Set MCP_TOKEN_SHA256 on the server and check the date in MCP_TOKEN_EXPIRES. Not an OAuth gateway."),
     oidc: t("Owner sign-in only, not API access. Register /callback and set OPENAI_CLIENT_ID and OWNER_EMAIL."),
   };
   if (item.setup !== "provider") return setup[item.setup];

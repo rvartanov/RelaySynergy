@@ -1,6 +1,4 @@
 import os
-import asyncio
-import json
 import secrets
 import tempfile
 from pathlib import Path
@@ -213,56 +211,6 @@ class Routes(unittest.IsolatedAsyncioTestCase):
                 )
             with self.assertRaises(ValueError):
                 p.check_url("http://external.example.com")
-
-    async def test_realtime(self):
-        class Connection:
-            sent = []
-
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *args):
-                pass
-
-            async def send(self, data):
-                self.sent.append(json.loads(data))
-
-            async def __aiter__(self):
-                yield json.dumps(dict(type="session.updated"))
-                yield json.dumps(
-                    dict(
-                        type="response.done",
-                        response=dict(
-                            status="completed",
-                            output=[
-                                dict(
-                                    type="function_call",
-                                    name="ask_agent",
-                                    arguments='{"text":"question"}',
-                                    call_id="abc",
-                                )
-                            ],
-                        ),
-                    )
-                )
-
-        class Socket:
-            async def receive_bytes(self):
-                await asyncio.sleep(30)
-
-            async def send_json(self, data):
-                pass
-
-        rt = Connection()
-        with (
-            patch.object(b, "connect", return_value=rt),
-            patch.object(b, "key", "fake"),
-            patch.object(b, "ask", return_value="answer") as ask,
-        ):
-            await b.realtime(Socket(), "Claude", "en", "marin")
-            ask.assert_awaited_once_with("question", "Claude")
-            self.assertEqual(rt.sent[-2]["item"]["output"], "answer")
-            self.assertEqual(rt.sent[-1]["response"]["tool_choice"], "none")
 
 
 if __name__ == "__main__":

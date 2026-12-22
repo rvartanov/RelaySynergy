@@ -1,5 +1,6 @@
 """Synthetic tests for owner-managed keys; no provider or network traffic."""
 
+import asyncio
 import json
 import os
 import secrets
@@ -9,10 +10,12 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import ai_list
 import bridge
 import providers
 import relay_keys
@@ -301,11 +304,114 @@ class KeyTests(unittest.TestCase):
         self.assertEqual(r.status_code, 502)
         self.assertNotIn(FAKE, r.text)
 
+    def fetch(self, name, entries):
+        """fetch_models against a made-up provider answer; returns the lists and the request."""
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            return httpx.Response(200, json={"data": entries})
+
+        real = httpx.AsyncClient
+        with patch.object(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler))):
+            return asyncio.run(relay_keys.fetch_models(name, FAKE)), seen[0]
+
     def test_model_kinds(self):
-        ids = ["gpt-4.1", "gpt-realtime", "gpt-4o-mini-transcribe", "whisper-1", "gpt-live-transcribe", "tts-1", "text-embedding-3", "o3"]
-        self.assertEqual([i for i in ids if relay_keys._kind(i, "chat")], ["gpt-4.1", "o3"])
-        self.assertEqual([i for i in ids if relay_keys._kind(i, "realtime")], ["gpt-realtime"])
-        self.assertEqual([i for i in ids if relay_keys._kind(i, "transcribe")], ["gpt-4o-mini-transcribe", "whisper-1"])
+        ids = ["gpt-4.1", "gpt-realtime", "gpt-4o-mini-transcribe", "whisper-1", "gpt-live-transcribe",
+               "tts-1", "text-embedding-3", "o3", "gpt-image-2"]
+        entries = [{"id": i} for i in ids]
+        self.assertEqual(self.fetch("OPENAI_CHAT_KEY", entries)[0], {"model": ["o3", "gpt-4.1"], "levels": {}})
+        self.assertEqual(
+            self.fetch("OPENAI_API_KEY", entries)[0],
+            {"stt_model": ["whisper-1", "gpt-4o-mini-transcribe"], "realtime_model": ["gpt-realtime"]},
+        )
+
+    def test_key_goes_only_to_its_own_provider(self):
+        for name, host in {
+            "ANTHROPIC_API_KEY": "api.anthropic.com", "OPENAI_CHAT_KEY": "api.openai.com",
+            "GEMINI_API_KEY": "generativelanguage.googleapis.com", "XAI_API_KEY": "api.grok.com",
+            "OPENROUTER_API_KEY": "openrouter.ai",
+        }.items():
+            request = self.fetch(name, [])[1]
+            self.assertEqual((request.url.scheme, request.url.host), ("https", host))
+            self.assertNotIn(FAKE, str(request.url))
+            provider = ai_list.BY_KEY[name]
+            self.assertEqual(httpx.URL(provider.url).host, host)
+
+    def test_key_of_the_operators_own_service_stays_there(self):
+        providers.routes["Corp"] = {"kind": "chat", "url": "https://llm.example.org/v1", "model": "m", "key": "XAI_API_KEY"}
+        ident = self.add("XAI_API_KEY")
+        self.assertNotIn("Grok", providers.routes)
+        with patch.object(relay_keys, "fetch_models", AsyncMock()) as fetch:
+            r = self.post({"action": "models", "name": "XAI_API_KEY", "id": ident})
+        self.assertGreaterEqual(r.status_code, 400)
+        fetch.assert_not_awaited()
+        self.assertEqual(self.entry("XAI_API_KEY")["items"][0]["models"], {})
+        # The operator's own route to the same provider changes nothing.
+        providers.routes["Corp"]["url"] = "https://api.grok.com/v1/chat/completions"
+        providers.refresh_builtin()
+        self.assertIn("Grok", providers.routes)
+
+    def test_large_model_lists_make_room(self):
+        ids = [self.add("OPENROUTER_API_KEY", label=str(n)) for n in range(relay_keys.MAX_PER_NAME)]
+        models = [f"maker/a-model-with-a-long-name-{n}" for n in range(relay_keys.MAX_MODELS)]
+        for ident in ids:
+            self.store.set_catalog("OPENROUTER_API_KEY", ident, {"model": models, "levels": {m: ["low", "high"] for m in models}})
+        self.assertLessEqual(self.store.path.stat().st_size, relay_keys.LIMIT)
+        items = self.entry("OPENROUTER_API_KEY")["items"]
+        self.assertTrue(all(i["readable"] for i in items))
+        self.assertEqual(items[-1]["catalog"]["model"], models)  # the active key keeps its list
+
+    def test_google_prefix_and_odd_entries(self):
+        found = self.fetch("GEMINI_API_KEY", [
+            {"id": "models/gemini-3.8-flash"}, {"id": "models/gemini-3.1-flash-image"}, {"id": 3}, "x",
+            {"id": "gemini-<b>"},
+        ])[0]
+        self.assertEqual(found["model"], ["gemini-3.8-flash"])
+
+    def test_levels_come_from_the_provider(self):
+        found = self.fetch("ANTHROPIC_API_KEY", [
+            {"id": "claude-a", "capabilities": {"effort": {"low": {"supported": True}, "max": {"supported": True},
+                                                           "high": {"supported": False}}}},
+            {"id": "claude-b"},
+        ])[0]
+        self.assertEqual(found["levels"], {"claude-a": ["low", "max"]})
+        found = self.fetch("OPENROUTER_API_KEY", [
+            {"id": "maker/one", "reasoning": {"supported_efforts": ["high", "low", "none", "minimal"]}},
+            {"id": "maker/two"},
+            {"id": "maker/one:batch"},
+        ])[0]
+        self.assertEqual(found, {"model": ["maker/one", "maker/two"],
+                                 "levels": {"maker/one": ["off", "low", "high"], "maker/two": []}})
+
+    def test_level_belongs_to_key_and_model(self):
+        ident = self.add("OPENROUTER_API_KEY")
+        catalog = {"model": ["m/deep", "m/plain", "m/few"],
+                   "levels": {"m/deep": ["low", "high", "max"], "m/plain": [], "m/few": ["medium", "high"]}}
+        self.store.set_catalog("OPENROUTER_API_KEY", ident, catalog)
+
+        def choose(field, value):
+            return self.post({"action": "model", "name": "OPENROUTER_API_KEY", "id": ident, "field": field, "model": value}).status_code
+
+        self.assertEqual(choose("model", "m/deep"), 200)
+        self.assertEqual(providers.routes["OpenRouter"]["effort"], "low")
+        self.assertEqual(choose("effort", "medium"), 400)
+        self.assertEqual(choose("effort", "max"), 200)
+        self.assertEqual(providers.routes["OpenRouter"]["effort"], "max")
+        self.assertEqual(choose("model", "m/few"), 200)
+        self.assertEqual(providers.routes["OpenRouter"]["effort"], "high")  # the nearest it takes
+        self.assertEqual(choose("model", "m/plain"), 200)
+        self.assertIsNone(providers.routes["OpenRouter"]["effort"])
+        self.assertEqual(self.entry("OPENROUTER_API_KEY")["items"][0]["levels"], [])
+        voice = self.add("OPENAI_API_KEY")
+        self.assertEqual(self.post({"action": "model", "name": "OPENAI_API_KEY", "id": voice, "field": "effort", "model": "low"}).status_code, 404)
+
+    def test_model_that_left_the_list_stays_chosen(self):
+        ident = self.add("XAI_API_KEY")
+        self.store.set_catalog("XAI_API_KEY", ident, {"model": ["grok-a"], "levels": {}})
+        self.store.set_model("XAI_API_KEY", ident, "model", "grok-a")
+        self.store.set_catalog("XAI_API_KEY", ident, {"model": ["grok-b"], "levels": {}})
+        self.assertEqual(providers.routes["Grok"]["model"], "grok-a")
 
     def test_voice_key_never_makes_gpt_an_agent(self):
         self.add("OPENAI_API_KEY")

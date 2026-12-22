@@ -44,9 +44,9 @@ function explanation(item) {
     musemcp: t("Muse through the muse-mcp service on this server. Its secret is below."),
     muse: t("Install Muse Gadget SDK and pair on the server. Check pairing with musegadget doctor."),
     native: t("Requires a paired Python SDK, MUSE_VM_ID and voice admission from Muse."),
-    gpt: t("Add an OpenAI API key for GPT below. It is separate from the voice key. API usage is billed separately."),
-    claude: t("Add an Anthropic API key below. Separate from Claude.ai chats."),
+    apikey: t("Messages go to this service. Add its API key below; use is billed to that key, separate from any chat subscription."),
     hermes: t("Hermes also needs HERMES_URL on the server. Add a key below if it asks for one."),
+    local: t("A server of your own with an OpenAI-compatible address, such as Ollama or LM Studio. Set LOCAL_AI_URL and LOCAL_AI_MODEL on the server. A key is optional."),
     audio: t("Transcription, voices and live conversations use the OpenAI API key. Pick the models below. Separate API billing applies."),
     whisper: t("Local recognition on this server. A larger model is more accurate but slower."),
     piper: t("Local speech with Piper. Voices installed: {count}. Pick the voice in the studio.", { count: item.count }),
@@ -70,9 +70,11 @@ function explanation(item) {
 }
 
 const keyTitles = {
-  OPENAI_API_KEY: t("OpenAI voice"), OPENAI_CHAT_KEY: t("OpenAI agent (GPT)"), ANTHROPIC_API_KEY: "Anthropic API", ELEVENLABS_KEY: "ElevenLabs",
+  OPENAI_API_KEY: t("OpenAI voice"), OPENAI_CHAT_KEY: t("OpenAI agent (GPT)"), ANTHROPIC_API_KEY: "Anthropic (Claude)", GEMINI_API_KEY: "Google (Gemini)", XAI_API_KEY: "xAI (Grok)", OPENROUTER_API_KEY: "OpenRouter",
+  ELEVENLABS_KEY: "ElevenLabs", LOCAL_AI_KEY: t("Local server"),
   HERMES_KEY: "Hermes", MUSE_MCP_SECRET: "muse-mcp",
 };
+const titleOf = (item) => item.title || (item.setup === "local" ? t("Local server") : item.label);
 const keyName = (k, i) => k.label || t("Key {number}", { number: i + 1 });
 
 function activeLabel(name) {
@@ -83,12 +85,20 @@ function activeLabel(name) {
   return i < 0 ? null : keyName(entry.items[i], i);
 }
 
+function activeLevel(name) {
+  const entry = keys?.names.find((e) => e.name === name);
+  const level = entry?.items.find((k) => k.id === entry.active)?.models?.effort;
+  return level && !entry.blocked ? levelNames()[level] : null;
+}
+
 function summaryLine(item) {
   const parts = [];
   if (item.model) parts.push(item.model);
   if (item.via && item.id === "pref:muse") parts.push(viaNames()[item.via.value]);
   for (const o of item.options || []) parts.push(valueNames()[o.value] || o.value);
   for (const name of item.env) {
+    const level = activeLevel(name);
+    if (level) parts.push(level);
     const label = activeLabel(name);
     if (label) parts.push(label);
   }
@@ -159,6 +169,10 @@ const fieldNames = () => ({
   model: t("Model size"), stt_model: t("Speech to text"),
   tts_model: t("Text to speech"), realtime_model: t("Live (Realtime)"),
   speed: t("Speaking pace"), chat: t("Chat"),
+});
+const levelNames = () => ({
+  off: t("Off"), low: t("Low"), medium: t("Medium"), high: t("High"),
+  xhigh: t("Extra high"), max: t("Maximum"),
 });
 const valueNames = () => ({
   slow: t("Slow"), normal: t("Normal"), fast: t("Fast"),
@@ -235,21 +249,27 @@ function optionBlocks(item, box) {
   }
 }
 
-const MODEL_KEYS = ["OPENAI_CHAT_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
+const MODEL_KEYS = ["ANTHROPIC_API_KEY", "OPENAI_CHAT_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "OPENROUTER_API_KEY", "OPENAI_API_KEY"];
 
 // Each key carries its own model choices; switching the active key switches them too.
 function keyModels(name, k, box) {
   const fields = Object.keys(k.models || {});
   if (!fields.length) return;
-  const names = { ...fieldNames(), model: "Model" };
+  const names = { ...fieldNames(), model: "Model", effort: t("Thinking level") };
   const form = node("div", undefined, "choices models");
   for (const field of fields) {
     const label = node("label", names[field] || field), select = node("select");
-    const offered = [...new Set([k.models[field], k.defaults?.[field], ...(k.catalog?.[field] || [])].filter(Boolean))];
-    for (const m of offered) select.add(new Option(m, m, false, m === k.models[field]));
+    const effort = field === "effort", list = k.catalog?.[field] || [];
+    const offered = effort ? k.levels
+      : [...new Set([k.models[field], k.defaults?.[field], ...list].filter(Boolean))];
+    for (const m of offered) {
+      const gone = !effort && m === k.models[field] && m !== k.defaults?.[field] && list.length && !list.includes(m);
+      const text = effort ? levelNames()[m] : gone ? t("{model} · not in the list any more", { model: m }) : m;
+      select.add(new Option(text, m, false, m === k.models[field]));
+    }
     select.disabled = keys.demo || !k.readable;
     select.onchange = () => load({ keys: { action: "model", name, id: k.id, field, model: select.value } },
-      t("Model saved for this key."));
+      effort ? t("Thinking level saved for this key.") : t("Model saved for this key."));
     label.append(select);
     form.append(label);
   }
@@ -269,7 +289,7 @@ function keyBlock(name, item, box) {
   if (!entry) return;
   const set = node("fieldset", undefined, "keys");
   set.append(node("legend", (keyTitles[name] || name) + " · " + t("keys")));
-  const users = data.services.filter((s) => s !== item && s.env.includes(name)).map((s) => s.label);
+  const users = data.services.filter((s) => s !== item && s.env.includes(name)).map(titleOf);
   if (users.length) set.append(node("p", t("Also used by: {names}", { names: users.join(", ") }), "meta"));
   if (entry.blocked)
     set.append(node("p", t("The active key cannot be read. Pick another one or add it again."), "warn"));
@@ -378,7 +398,7 @@ function service(item) {
   icon.setAttribute("aria-label", status(item));
   icon.title = status(item);
   const text = node("span", undefined, "line");
-  text.append(node("strong", item.label));
+  text.append(node("strong", titleOf(item)));
   const extra = todo ? status(item) : summaryLine(item);
   if (extra) text.append(node("span", extra, "meta"));
   head.append(icon, text);

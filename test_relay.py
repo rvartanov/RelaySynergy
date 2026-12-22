@@ -256,7 +256,7 @@ class Routes(unittest.IsolatedAsyncioTestCase):
             patch.dict(
                 p.routes,
                 {
-                    "A": dict(kind="anthropic", model="abc"),
+                    "A": dict(kind="anthropic", model="abc", max_tokens=16000),
                     "B": dict(kind="chat", model="hermes-agent"),
                 },
             ),
@@ -266,7 +266,7 @@ class Routes(unittest.IsolatedAsyncioTestCase):
                 200, json={"content": [dict(type="text", text="yes")]}
             )
             self.assertEqual(await p.chat("A", "hey"), "yes")
-            self.assertEqual(send.call_args.kwargs["json"]["max_tokens"], 2048)
+            self.assertEqual(send.call_args.kwargs["json"]["max_tokens"], 16000)
             send.return_value = httpx.Response(
                 200, json={"choices": [{"message": {"content": "ok"}}]}
             )
@@ -276,6 +276,63 @@ class Routes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(send.call_args.kwargs["json"]["messages"]), 3)
             await p.chat("B", "other", "mcp")
             self.assertEqual(len(send.call_args.kwargs["json"]["messages"]), 1)
+
+    async def test_thinking_level(self):
+        self.addCleanup(p.refused_levels.clear)
+        p.history.clear()
+        refused = p.Problem("no")
+        refused.status = 400
+        answer = httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+        shapes = {
+            "GPT": ("chat", {"reasoning_effort": "low"}),
+            "OpenRouter": ("chat", {"reasoning": {"effort": "low"}}),
+            "Claude": ("anthropic", {"output_config": {"effort": "low"}}),
+        }
+        for name, (kind, fields) in shapes.items():
+            with (
+                patch.dict(p.routes, {name: dict(kind=kind, model="m", effort="low")}),
+                patch.object(p, "request", new_callable=AsyncMock) as send,
+            ):
+                send.return_value = answer if kind == "chat" else httpx.Response(
+                    200, json={"content": [dict(type="text", text="ok")]})
+                self.assertEqual(await p.chat(name, "hi"), "ok")
+                body = send.call_args.kwargs["json"]
+                self.assertEqual({k: body[k] for k in fields}, fields)
+                self.assertNotIn("kind", body)
+        with (
+            patch.dict(p.routes, {"GPT": dict(kind="chat", model="m", effort="low")}),
+            patch.object(p, "request", new_callable=AsyncMock) as send,
+        ):
+            send.side_effect = [refused, answer]
+            self.assertEqual(await p.chat("GPT", "again"), "ok")
+            self.assertEqual(send.await_count, 2)
+            self.assertNotIn("reasoning_effort", send.call_args.kwargs["json"])
+            # The refusal is remembered: the next question goes out once, without the level.
+            send.reset_mock()
+            send.side_effect = [answer]
+            self.assertEqual(await p.chat("GPT", "next"), "ok")
+            self.assertNotIn("reasoning_effort", send.call_args.kwargs["json"])
+            p.refused_levels.clear()
+            # Any other failure may have been handled already, so it is never repeated.
+            for status in (429, 500, None):
+                failed = p.Problem("no")
+                failed.status = status
+                send.reset_mock()
+                send.side_effect = failed
+                with self.assertRaises(p.Problem):
+                    await p.chat("GPT", "once")
+                self.assertEqual(send.await_count, 1)
+
+    async def test_refusal_is_said_and_not_remembered(self):
+        p.history.clear()
+        with (
+            patch.dict(p.routes, {"Claude": dict(kind="anthropic", model="m")}),
+            patch.object(p, "request", new_callable=AsyncMock) as send,
+            self.assertRaisesRegex(p.Problem, "declined"),
+        ):
+            send.return_value = httpx.Response(200, json={"content": [], "stop_reason": "refusal"})
+            await p.chat("Claude", "hi")
+        self.assertFalse(p.history.get(("web", "Claude")))
 
     async def test_provider_answer_is_limited_by_received_bytes(self):
         seen = []

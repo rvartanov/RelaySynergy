@@ -7,6 +7,9 @@ updates:
     schedule:
       interval: weekly
     versioning-strategy: increase-if-necessary
+    ignore:
+      # Follows faster-whisper, see requirements-local.txt.
+      - dependency-name: av
     cooldown:
       default-days: 7
     groups:

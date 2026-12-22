@@ -21,7 +21,7 @@ import sys
 from collections.abc import Iterator
 
 #: Texts that must name an author, files copied from elsewhere, and the lock files.
-SKIP = ("LICENSE", "NOTICE", "*/ds/*", "*/vendor/*", "*.lock")
+SKIP = ("LICENSE", "NOTICE", "*/ds/*", "*/vendor/*", "uv.lock", "*/uv.lock")
 ADVICE = (
     "This line names a person, an agent or an own machine (word hidden). Use a neutral name, "
     "such as person-a, agent-a or server-a."
@@ -35,7 +35,7 @@ def git(*args: str) -> str:
     if done.returncode:
         print(f"::error::git {args[0]} failed; the check could not run.")
         sys.exit(2)
-    return done.stdout.decode("utf-8", errors="replace")
+    return done.stdout.decode("utf-8", errors="surrogateescape")
 
 
 def matches(path: str, patterns: tuple[str, ...] | list[str]) -> bool:
@@ -48,6 +48,7 @@ def skipped(path: str, extra: list[str]) -> bool:
 
 def for_log(path: str) -> str:
     """A path as GitHub's log commands take it, so a strange file name cannot write its own."""
+    path = path.encode("utf-8", errors="replace").decode("utf-8")
     for char, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"), (":", "%3A"), (",", "%2C")):
         path = path.replace(char, code)
     return path
@@ -57,13 +58,14 @@ def added_lines(base: str, path: str) -> Iterator[tuple[int, str]]:
     """The lines this branch adds to ``path``, with their number in the new file."""
     number = 0
     in_hunk = False
-    diff = git("diff", "-U0", "--no-color", "--no-ext-diff", f"{base}...HEAD", "--", path)
+    diff = git("diff", "-U0", "--text", "--no-color", "--no-ext-diff", f"{base}...HEAD", "--", path)
     for line in diff.split("\n"):
         hunk = re.match(r"@@ -\S+ \+(\d+)", line)
         if hunk:
             number, in_hunk = int(hunk.group(1)), True
         elif in_hunk and line.startswith("+"):
-            yield number, line[1:]
+            # Without the zero bytes a UTF-16 text reads as plain letters.
+            yield number, line[1:].replace("\0", "")
             number += 1
 
 
@@ -95,7 +97,9 @@ def main() -> int:
             "from a fork or Dependabot); names were not checked."
         )
         return 0
-    name = re.compile(rf"(?<!\w)(?:{'|'.join(words)})(?!\w)")
+    # Whole words, where a digit or an underscore ends a word too: user_name, name2.
+    letter = r"[^\W\d_]"
+    name = re.compile(rf"(?<!{letter})(?:{'|'.join(words)})(?!{letter})")
 
     found = 0
     for path, kind in changed.items():
@@ -104,7 +108,7 @@ def main() -> int:
         # A name in the path itself would show in the log.
         shown = name.sub("***", path)
         if kind == "A" and shown != path:
-            print("::error::The name of a new file holds a name. Use a neutral one.")
+            print(f"::error::The name of the new file {for_log(shown)} holds a name (hidden).")
             found += 1
         for number, line in added_lines(args.base, path):
             if name.search(line):

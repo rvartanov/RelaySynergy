@@ -46,4 +46,4 @@ jobs:
         run: >-
           python3 tools/check_names.py --base "$BASE" --labels="$LABELS"
           --source web/ --source server.py --source bridge.py --source auth.py
-          --source providers.py --source relay_ --source muse_mcp.py
+          --source providers.py --source relay_ --source ai_list.py --source muse_mcp.py

@@ -29,6 +29,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import auth
 import bridge as b
 import providers as pr
+import relay_audit
 import relay_keys
 import relay_prefs
 from relay_settings import settings_router
@@ -193,6 +194,7 @@ class WholeBody:
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.state.auth = auth.OwnerAuth.configured(Path(__file__).resolve().parent)
 app.state.oauth_pending = {}
+relay_audit.state_dir = lambda: app.state.auth.db.parent
 app.include_router(auth.router)
 key_store = relay_keys.KeyStore(
     lambda: app.state.auth.db.parent / "keys.json", lambda: app.state.auth.subcipher(b"relaysynergy-keys")

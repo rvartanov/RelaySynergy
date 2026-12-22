@@ -29,6 +29,8 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
+import relay_audit
+
 HASHER = PasswordHasher()
 STEP_SECONDS = 300
 SESSION_SECONDS = 14 * 86400
@@ -40,7 +42,6 @@ TOTAL_FAILURES = 100
 # takes the password first, and signing in with a passkey still works.
 CODE_FAILURES = 10
 router = APIRouter()
-logger = logging.getLogger("uvicorn.error")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS owner (
     id INTEGER PRIMARY KEY CHECK(id=1), handle BLOB UNIQUE NOT NULL,
@@ -57,14 +58,7 @@ CREATE TABLE IF NOT EXISTS failures (
 
 
 def audit(action, outcome, client="-", actor="owner"):
-    logger.warning(
-        "ts=%d actor=%s action=%s target=auth outcome=%s client=%s",
-        time.time(),
-        actor,
-        action,
-        outcome,
-        client,
-    )
+    relay_audit.record(action, outcome, actor=actor, client=client, level=logging.WARNING)
 
 
 def digest(value):
@@ -77,7 +71,7 @@ def client_key(req):
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
-        return host
+        return "invalid"  # never log text that a caller may have chosen
     if address.version == 4:
         return host
     if address.ipv4_mapped:
@@ -256,11 +250,12 @@ class OwnerAuth:
     def revoke(self, req, response):
         if req.cookies.get(self.cookie) and self.db.exists():
             with self.open() as db:
-                db.execute(
+                ended = db.execute(
                     "DELETE FROM sessions WHERE digest=?",
                     (digest(req.cookies[self.cookie]),),
-                )
-            audit("sign-out", "ok")
+                ).rowcount
+            if ended:
+                audit("sign-out", "ok")
         response.delete_cookie(
             self.cookie, secure=self.secure, httponly=True, samesite="lax"
         )
@@ -493,6 +488,7 @@ def main():
     args = parser.parse_args()
     load_dotenv(".env")
     auth = OwnerAuth.configured()
+    relay_audit.state_dir = lambda: auth.db.parent
     if args.command == "check":
         ready = auth.ready()
         if args.json:

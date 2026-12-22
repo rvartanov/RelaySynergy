@@ -45,6 +45,12 @@ Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
 UMask=0077
+# Options that work in a user manager without a private mount namespace. See docs/operations.md.
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 
 [Install]
 WantedBy=default.target

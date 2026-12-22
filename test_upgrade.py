@@ -172,7 +172,11 @@ sys.exit(0 if path.exists() else 1)
         self.assertIn("Host: relay.example.invalid", self.log.read_text())
         self.assertIn("/health", self.log.read_text())
         self.assertIn("enable --now", self.log.read_text())
-        self.assertIn("UMask=0077", self.unit_file().read_text())
+        unit = self.unit_file().read_text()
+        for line in ("UMask=0077", "NoNewPrivileges=yes", "LockPersonality=yes", "RestrictRealtime=yes",
+                     "RestrictSUIDSGID=yes", "SystemCallArchitectures=native",
+                     "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK"):
+            self.assertIn(line + "\n", unit)
 
     def test_installer_refuses_another_process_on_the_port(self):
         (self.repo / "foreign").touch()

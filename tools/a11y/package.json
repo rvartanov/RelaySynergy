@@ -1,0 +1,12 @@
+{
+  "name": "relaysynergy-a11y",
+  "private": true,
+  "description": "Accessibility check of the studio, sign-in and settings pages",
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "playwright-core": "1.66.1"
+  }
+}

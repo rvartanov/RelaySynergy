@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- Settings shows when it was last updated; the voice bars stay still for people who prefer less motion; CI checks sign-in, studio and Settings for accessibility. / Instellingen toont wanneer het is bijgewerkt; de spraakbalkjes bewegen niet bij voorkeur voor minder beweging; CI controleert inloggen, studio en Instellingen op toegankelijkheid.
 - Security events (sign-in, passkeys, keys, providers) are kept for 13 months in a private append-only log. / Beveiligingsgebeurtenissen (inloggen, passkeys, sleutels, aanbieders) blijven 13 maanden bewaard in een privélogboek waar de app alleen aan toevoegt.
 - New installations get more systemd restrictions; `docs/operations.md` covers them, a fail2ban example, and backup and restore. / Nieuwe installaties krijgen meer systemd-beperkingen; `docs/operations.md` beschrijft die, een fail2ban-voorbeeld en back-up en herstel.
 - Python packages updated, with MCP SDK 2 for incoming and outgoing MCP; a failing remote MCP tool now says so. / Python-pakketten bijgewerkt, met MCP SDK 2 voor inkomend en uitgaand MCP; een mislukte externe MCP-tool wordt nu duidelijk gemeld.

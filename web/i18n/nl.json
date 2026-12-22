@@ -115,7 +115,7 @@
   "Playback uses a local voice for the selected language. Without a match, text only.": "Afspelen gebruikt een lokale stem in de gekozen taal. Zonder passende stem krijg je alleen tekst.",
   "Ready": "Klaar",
   "Reconnect": "Opnieuw koppelen",
-  "Refresh": "Verversen",
+  "Updated {time} · Refresh": "Bijgewerkt {time} · Vernieuwen",
   "Remove": "Verwijder",
   "Remove \"{name}\"? It cannot be restored.": "\"{name}\" verwijderen? Dit kun je niet terugdraaien.",
   "Remove {key}": "Verwijder {key}",

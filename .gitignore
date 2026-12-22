@@ -12,3 +12,4 @@ providers.json
 /state/
 /.test-fixtures/
 /.audit-venv/
+node_modules/

@@ -345,6 +345,7 @@ window.addEventListener("pagehide", () => stop());
 const pen = document.querySelector("canvas").getContext("2d");
 // The bars take the theme's accent; it changes with light and dark.
 let accent;
+const still = matchMedia("(prefers-reduced-motion: reduce)");
 const readAccent = () => (accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
 readAccent();
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readAccent);
@@ -356,7 +357,7 @@ function draw(t) {
       4 +
       Math.sin((i * Math.PI) / 24) ** 2 *
         (18 + Math.min(50, level * 550)) *
-        (1 + 0.7 * Math.sin(i * 1.7 + (current ? t / 140 : 0)));
+        (1 + 0.7 * Math.sin(i * 1.7 + (current && !still.matches ? t / 140 : 0)));
     pen.fillRect(11 + i * 6, 45 - h / 2, 3, h);
   }
   requestAnimationFrame(draw);

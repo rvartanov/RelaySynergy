@@ -8,24 +8,32 @@ from unittest.mock import AsyncMock, patch
 import bridge
 
 
-def event(call_id="call-1", arguments='{"text":"hello"}'):
+def call(arguments='{"text":"hello"}', call_id="call-1"):
+    return {"type": "function_call", "name": "ask_agent", "arguments": arguments, "call_id": call_id}
+
+
+def done(request, *output, status="completed"):
+    """The provider's end of a response; it repeats the metadata of the request."""
     return {
         "type": "response.done",
         "response": {
-            "status": "completed",
-            "output": [{
-                "type": "function_call",
-                "name": "ask_agent",
-                "arguments": arguments,
-                "call_id": call_id,
-            }],
+            "status": status,
+            "output": list(output),
+            "metadata": request["response"]["metadata"] if request else None,
         },
     }
 
 
+def spoken(item):
+    return {"type": "input_audio_buffer.committed", "item_id": item}
+
+
 class Upstream:
-    def __init__(self, events):
-        self.events = events
+    """Plays the given events; reply() answers each response.create with more events."""
+
+    def __init__(self, events, reply=lambda request: []):
+        self.events = list(events)
+        self.reply = reply
         self.sent = []
 
     async def __aenter__(self):
@@ -35,11 +43,22 @@ class Upstream:
         pass
 
     async def send(self, body):
-        self.sent.append(json.loads(body))
+        message = json.loads(body)
+        self.sent.append(message)
+        if message["type"] == "response.create":
+            self.events.extend(self.reply(message))
 
     async def __aiter__(self):
-        for item in self.events:
-            yield json.dumps(item)
+        while self.events:
+            yield json.dumps(self.events.pop(0))
+
+    def kind(self, name):
+        return [m for m in self.sent if m["type"] == name]
+
+    def relayed(self):
+        """The spoken items each relay request was tied to."""
+        return [[i["id"] for i in m["response"]["input"]]
+                for m in self.kind("response.create") if "input" in m["response"]]
 
 
 class Browser:
@@ -54,30 +73,108 @@ class Browser:
 
 
 class LiveDispatch(unittest.IsolatedAsyncioTestCase):
-    async def test_duplicate_completion_does_not_repeat_agent_action(self):
-        rt = Upstream([event(), event(), event("call-2")])
+    async def run_call(self, rt, reply="reply"):
+        self.browser = Browser()
         with (
             patch.object(bridge, "connect", return_value=rt),
             patch.object(bridge, "key", "synthetic"),
-            patch.object(bridge, "ask", AsyncMock(return_value="reply")) as ask,
+            patch.object(bridge, "ask", AsyncMock(return_value=reply)) as ask,
         ):
-            await bridge.realtime(Browser(), "Muse", "en", "marin")
-        self.assertEqual(ask.await_count, 2)
-        session = rt.sent[0]["session"]
-        self.assertEqual(session["audio"]["input"]["format"]["rate"], 24000)
-        self.assertEqual(session["audio"]["output"]["format"]["type"], "audio/pcm")
-        outputs = [m["item"]["call_id"] for m in rt.sent
-                   if m["type"] == "conversation.item.create"]
-        self.assertEqual(outputs, ["call-1", "call-2"])
+            self.ask = ask
+            await asyncio.wait_for(bridge.realtime(self.browser, "Muse", "en", "marin"), 5)
+        return [c.args[0] for c in ask.await_args_list]
 
-    async def test_bad_arguments_are_never_dispatched(self):
-        rt = Upstream([event(arguments='{"text":123}')])
-        with (
-            patch.object(bridge, "connect", return_value=rt),
-            patch.object(bridge, "key", "synthetic"),
-            patch.object(bridge, "ask", AsyncMock()) as ask,
-            self.assertRaises(bridge.Problem),
-        ):
-            await bridge.realtime(Browser(), "Muse", "en", "marin")
-        ask.assert_not_awaited()
+    async def test_one_dispatch_per_spoken_turn(self):
+        def reply(request):
+            if "input" not in request["response"]:
+                return [done(request)]
+            item = request["response"]["input"][0]["id"]
+            return [done(request, call(json.dumps({"text": item}), "call-" + item))]
 
+        rt = Upstream([spoken("a"), spoken("b")], reply)
+        self.assertEqual(await self.run_call(rt), ["a", "b"])
+        self.assertEqual(rt.relayed(), [["a"], ["b"]])
+        outputs = [m["item"]["call_id"] for m in rt.kind("conversation.item.create")]
+        self.assertEqual(outputs, ["call-a", "call-b"])
+        self.assertEqual(rt.kind("conversation.item.create")[0]["item"]["output"], "reply")
+        self.assertEqual(rt.sent[-1]["response"]["tool_choice"], "none")
+        audio = rt.sent[0]["session"]["audio"]
+        self.assertEqual(audio["input"]["format"]["rate"], 24000)
+        self.assertEqual(audio["output"]["format"]["type"], "audio/pcm")
+        # The provider may not start a response, and so an action, by itself.
+        self.assertIs(audio["input"]["turn_detection"]["create_response"], False)
+
+    async def test_repeated_completion_with_new_call_id_is_not_sent_again(self):
+        def reply(request):
+            if "input" not in request["response"]:
+                return []
+            return [done(request, call()), done(request, call()), done(request, call(call_id="call-2"))]
+
+        self.assertEqual(await self.run_call(Upstream([spoken("a")], reply)), ["hello"])
+
+    async def test_call_without_a_spoken_turn_is_not_sent(self):
+        self.assertEqual(await self.run_call(Upstream([done(None, call())])), [])
+
+    async def test_tool_call_in_readback_is_not_sent(self):
+        def reply(request):
+            # A few readbacks at most, so a regression fails instead of looping.
+            return [done(request, call(call_id="any"))] if len(rt.kind("response.create")) < 4 else []
+
+        rt = Upstream([spoken("a")], reply)
+        self.assertEqual(await self.run_call(rt), ["hello"])
+
+    async def test_repeated_commit_is_one_turn(self):
+        rt = Upstream([spoken("a"), spoken("a")], lambda request: [done(request, call())])
+        self.assertEqual(await self.run_call(rt), ["hello"])
+
+    async def test_next_turn_waits_for_the_active_response(self):
+        rt = Upstream([spoken("a"), spoken("b")])
+        await self.run_call(rt)
+        self.assertEqual(rt.relayed(), [["a"]])
+
+    async def test_interrupted_turn_joins_the_next_one(self):
+        def reply(request):
+            if "input" not in request["response"]:
+                return [done(request)]
+            if len(request["response"]["input"]) == 1:
+                return [done(request, status="cancelled"), spoken("b")]
+            return [done(request, call())]
+
+        rt = Upstream([spoken("a")], reply)
+        self.assertEqual(await self.run_call(rt), ["hello"])
+        self.assertEqual(rt.relayed(), [["a"], ["a", "b"]])
+
+    async def test_interrupted_turn_joins_a_turn_that_already_waits(self):
+        def reply(request):
+            if "input" not in request["response"]:
+                return [done(request, status="cancelled")]
+            if len(request["response"]["input"]) == 1:
+                return [spoken("b"), done(request, status="cancelled")]
+            return [done(request, call())]
+
+        rt = Upstream([spoken("a")], reply)
+        self.assertEqual(await self.run_call(rt), ["hello"])
+        self.assertEqual(rt.relayed(), [["a"], ["a", "b"]])
+
+    async def test_interrupted_readback_releases_the_next_turn(self):
+        def reply(request):
+            if "input" not in request["response"]:
+                return [done(request, status="cancelled")]
+            return [done(request, call())]
+
+        rt = Upstream([spoken("a"), spoken("b")], reply)
+        self.assertEqual(await self.run_call(rt), ["hello", "hello"])
+
+    async def test_unusable_turn_says_nothing_was_sent(self):
+        for kwargs in ({}, {"status": "incomplete"}):
+            rt = Upstream([spoken("a")], lambda request: [done(request, **kwargs)])
+            self.assertEqual(await self.run_call(rt), [])
+            self.assertIn({"state": "Not understood. Nothing sent."}, self.browser.messages)
+
+    async def test_bad_or_double_calls_are_never_dispatched(self):
+        for output in ([call('{"text":123}')], [call("[]")], [call(), call(call_id="call-2")], [call(call_id="")],
+                       [call() | {"name": "other"}]):
+            rt = Upstream([spoken("a")], lambda request: [done(request, *output)])
+            with self.assertRaises(bridge.Problem):
+                await self.run_call(rt)
+            self.ask.assert_not_awaited()

@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- OpenAI Live sends each spoken turn at most once: the relay asks for every response itself and ties it to that turn, so a repeated or unexpected tool call no longer repeats an action. An interrupted sentence joins the next one. / OpenAI Live verstuurt elke gesproken beurt hooguit één keer; een herhaalde of onverwachte aanroep herhaalt geen actie meer. Een onderbroken zin gaat mee met de volgende.
 - The studio says plainly why Muse Live is unavailable. / De studio zegt duidelijk waarom Muse Live nog niet kan.
 - Language "Auto" (the default): the interface follows the device or browser language, and speech recognition detects the spoken language. / Taal "Automatisch" (standaard): de interface volgt het apparaat, spraakherkenning herkent de gesproken taal.
 - The interface uses the shared design system (vendored in `web/ds/`, house palette, light and dark follow the device). / De interface gebruikt de gedeelde huisstijl; licht en donker volgen het apparaat.

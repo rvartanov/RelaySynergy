@@ -20,9 +20,9 @@ check in CI must stay green; do not try to get around them.
 - Names in code, tests, examples and docs are neutral: no people, agents or own machines.
   CI checks the added lines (`tools/check_names.py`) and warns when the source changes without the
   docs; when there is nothing to update, use the label `no-docs`.
-- Update the documentation in the same pull request as the code. Keep English and Dutch user documentation aligned. Interface text is English in the code and
-  goes through `t(...)` (`web/i18n.js`); its Dutch lives in the catalogue `web/i18n/nl.json`
-  (`test_i18n.py` checks it). Dates `dd-mm-yyyy`, 24-hour times.
+- Update the documentation in the same pull request as the code. Keep English and Dutch user
+  documentation aligned. Interface text is English in the code and goes through `t(...)`
+  (`web/i18n.js`); its Dutch lives in the catalogue `web/i18n/nl.json` (`test_i18n.py` checks it). Dates `dd-mm-yyyy`, 24-hour times.
 - The interface follows the shared MegaVibe interface rules and the design system vendored in
   `web/ds/` (version in `DESIGN-SYSTEM-VERSION`; never edit those files, a new need goes into
   the design system first). Own styles use tokens only (`test_style.py`). Plain scripts, no

@@ -72,6 +72,23 @@ class PrefsTests(unittest.TestCase):
         self.assertEqual(gpt["via"]["value"], "api")
         self.assertFalse(next(c for c in gpt["via"]["choices"] if c["value"] == "oauth")["available"])
 
+    def test_ai_providers_in_order_with_state(self):
+        def chats():
+            return [i for i in self.client.get("/api/settings").json()["services"] if "title" in i]
+
+        with patch.object(providers, "BUILTIN", {}):
+            self.assertEqual([i["title"] or i["label"] for i in chats()], [
+                "Anthropic (Claude)", "OpenAI (GPT)", "Google (Gemini)", "xAI (Grok)", "OpenRouter", "Hermes", "Local"])
+            self.assertEqual({i["status"] for i in chats()}, {"missing"})
+            os.environ |= {"XAI_API_KEY": "x" * 20, "LOCAL_AI_URL": "http://127.0.0.1:9/v1/chat/completions", "LOCAL_AI_MODEL": "m"}
+            providers.refresh_builtin()
+            state = {i["label"]: i["status"] for i in chats()}
+            self.assertEqual((state["Grok"], state["Local"], state["GPT"]), ("configured", "configured", "missing"))
+            self.assertEqual(len(chats()), 7)
+            # The operator's own provider of the same name replaces the built-in one.
+            providers.routes["OpenRouter"] = dict(kind="chat", url="https://agent.example.org/v1", model="m")
+            self.assertNotIn("OpenRouter", [i["label"] for i in chats()])
+
     def test_choice_is_saved_privately_and_reloaded(self):
         self.assertEqual(self.post(id="pref:piper", field="speed", value="fast").status_code, 200)
         self.assertEqual(self.post(id="pref:muse", field="chat", value="Side").status_code, 200)

@@ -14,6 +14,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+import ai_list
 import bridge as b
 import muse_mcp
 import providers as pr
@@ -189,16 +190,24 @@ def _inventory(oidc, incoming):
         "native",
         "unverified" if b.vm and installed("musegadget") else "missing",
     )
-    for label, setup, name in (
-        ("GPT", "gpt", "OPENAI_CHAT_KEY"),
-        ("Claude", "claude", "ANTHROPIC_API_KEY"),
-        ("Hermes", "hermes", "HERMES_KEY"),
+    for label, title, setup, name in (
+        *((p.name, p.title, "apikey", p.key) for p in ai_list.PROVIDERS),
+        ("Hermes", "Hermes", "hermes", "HERMES_KEY"),
+        ("Local", None, "local", "LOCAL_AI_KEY"),
     ):
-        if label not in pr.routes:
-            add(
-                "chat", label, setup, "missing", env=[name],
-                via=_via("api", {"oauth": NO_OAUTH, "mcp": NO_MCP}),
-            )
+        provider = ai_list.BY_KEY.get(name)
+        if provider and pr.key_is_elsewhere(provider):
+            continue
+        route = pr.routes.get(label)
+        if route is not None and route is not pr.BUILTIN.get(label):
+            continue  # the operator's own provider of that name is listed with the others
+        # A key that is switched off (unreadable) leaves a route without its key.
+        ready = route is not None and not (route.get("key") and not os.getenv(route["key"]))
+        add(
+            "chat", label, setup, "configured" if ready else "missing" if route is None else "key",
+            title=title, env=[name], model=route["model"] if route else None,
+            via=_via("api", {"oauth": NO_OAUTH, "mcp": NO_MCP}),
+        )
     sizes = []
     for size, (download, speed) in rp.WHISPER_SIZES.items():
         ready = rp.whisper_installed(size)
@@ -293,7 +302,7 @@ def settings_router(*, origin, owner, connections, oidc, incoming):
             if re.fullmatch(r"route[0-9]+", key)
         }
         for ident, (name, options) in catalog.items():
-            if name not in pr.routes:  # a built-in route whose key was removed
+            if name in pr.BUILTIN or name not in pr.routes:  # built-in: listed above
                 continue
             r = pr.routes[name]
             oauth = "oauth" in r

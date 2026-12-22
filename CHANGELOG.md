@@ -2,6 +2,9 @@
 
 ## Unreleased / Niet uitgebracht
 
+- Model lists refresh by themselves after twelve hours, when Settings opens; the button is called "Refresh model list". / Modellenlijsten verversen zichzelf na twaalf uur, als Instellingen opengaat; de knop heet "Modellenlijst verversen".
+- AI providers Google (Gemini), xAI (Grok), OpenRouter and a local server join Anthropic and OpenAI, each with its own key; a thinking level per key where the model takes one. Keys without a chosen model, existing ones too, move to a current model (`claude-sonnet-5-6`, `gpt-6-luna`) unless `CLAUDE_MODEL` or `OPENAI_CHAT_MODEL` says otherwise, and models that think start at the level Low. / AI-aanbieders Google (Gemini), xAI (Grok), OpenRouter en een lokale server staan naast Anthropic en OpenAI, elk met een eigen sleutel; een denkniveau per sleutel als het model dat kent. Sleutels zonder gekozen model, ook bestaande, gaan naar een actueel model, tenzij `CLAUDE_MODEL` of `OPENAI_CHAT_MODEL` anders zegt, en modellen die nadenken beginnen op Laag.
+- Claude answers may be longer, so thinking no longer cuts them off; a refused question says so. / Antwoorden van Claude mogen langer zijn, zodat nadenken ze niet meer afkapt; een geweigerde vraag wordt gemeld.
 - Documentation: the Dutch README covers the same ground as the English one; the checklist before use and the upgrade guide describe the current app. / Documentatie: de Nederlandse README behandelt hetzelfde als de Engelse; de checklist voor gebruik en de upgradegids beschrijven de huidige app.
 - `/health` also says `status` and the part `sign-in`, in the shape a monitoring dashboard can read. / `/health` geeft ook `status` en het onderdeel `sign-in`, in de vorm die een bewakingsdashboard kan lezen.
 - `MCP_TOKEN_EXPIRES` gives the incoming MCP credential a last day. / `MCP_TOKEN_EXPIRES` geeft de inlog voor inkomend MCP een laatste dag.

@@ -16,12 +16,14 @@ from dotenv import load_dotenv
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+import ai_list
+
 load_dotenv(Path(__file__).with_name(".env"))
 env = os.getenv
 
 
 class Problem(Exception):
-    pass
+    status = None  # the provider's HTTP status, when it answered
 
 
 root = Path(__file__).resolve().parent
@@ -45,35 +47,52 @@ def key_model(name, field, default):
     return KEY_MODELS.get(name, {}).get(field) or default
 
 
+def key_is_elsewhere(provider):
+    """Whether the operator's own route sends this key name to another host.
+
+    Then the key was issued for that host, so the built-in provider never gets to see it.
+    """
+    host = urlsplit(provider.url).hostname
+    return any(
+        provider.key in (r.get("key"), *(r.get("settings_keys") or []))
+        and urlsplit(str(r.get("url", ""))).hostname != host
+        for name, r in routes.items()
+        if r is not BUILTIN.get(name)
+    )
+
+
 def refresh_builtin():
     """(Re)create the built-in routes from the current environment.
 
     Keys entered in Settings change the environment at run time, so the
-    built-in GPT, Claude and Hermes routes follow it. Routes from the
+    built-in routes (ai_list.py, Hermes and a local server) follow it. Routes from the
     operator's provider file always win and are never touched here.
     """
     wanted = {}
-    # GPT as an agent has its own key: the voice key (OPENAI_API_KEY) never runs agent tasks.
-    if env("OPENAI_CHAT_KEY"):
-        wanted["GPT"] = dict(
-            kind="chat",
-            url="https://api.openai.com/v1/chat/completions",
-            model=key_model("OPENAI_CHAT_KEY", "model", env("OPENAI_CHAT_MODEL", "gpt-4.1-mini")),
-            key="OPENAI_CHAT_KEY",
-        )
-    if env("ANTHROPIC_API_KEY"):
-        wanted["Claude"] = dict(
-            kind="anthropic",
-            url="https://api.anthropic.com/v1/messages",
-            model=key_model("ANTHROPIC_API_KEY", "model", env("CLAUDE_MODEL", "claude-sonnet-4-6")),
-            key="ANTHROPIC_API_KEY",
-        )
+    for p in ai_list.PROVIDERS:
+        if env(p.key) and not key_is_elsewhere(p):
+            wanted[p.name] = dict(
+                kind=p.kind,
+                url=p.url,
+                model=key_model(p.key, "model", ai_list.start_model(p)),
+                key=p.key,
+                effort=key_model(p.key, "effort", None),
+                # Thinking counts too: a low limit could end the answer before its first word.
+                max_tokens=16000,
+            )
     if env("HERMES_URL"):
         wanted["Hermes"] = dict(
             kind="chat",
             url=env("HERMES_URL"),
             model=env("HERMES_MODEL", "hermes-agent"),
             key="HERMES_KEY" if env("HERMES_KEY") or "HERMES_KEY" in BLOCKED_KEYS else None,
+        )
+    if env("LOCAL_AI_URL") and env("LOCAL_AI_MODEL"):
+        wanted["Local"] = dict(
+            kind="chat",
+            url=env("LOCAL_AI_URL"),
+            model=env("LOCAL_AI_MODEL"),
+            key="LOCAL_AI_KEY" if env("LOCAL_AI_KEY") or "LOCAL_AI_KEY" in BLOCKED_KEYS else None,
         )
     for name in list(BUILTIN):
         if name not in wanted and routes.get(name) is BUILTIN[name]:
@@ -193,9 +212,11 @@ async def request(name, suffix="", **kw):
             **kw,
         ) as res:
             if not res.is_success:
-                raise Problem(
+                problem = Problem(
                     f"{name} returned HTTP {res.status_code}. Check configuration before retrying."
                 )
+                problem.status = res.status_code
+                raise problem
             # Count the bytes as received: a small compressed answer could unpack to a huge one.
             if res.headers.get("content-encoding", "identity").strip().lower() != "identity":
                 raise Problem(f"{name} sent a compressed answer. Nothing was read.")
@@ -222,6 +243,24 @@ async def tool(name, text):
     return "\n".join(c.text for c in result.content if c.type == "text")
 
 
+refused_levels: set = set()  # (route, model, level) a provider turned down since the start
+
+
+async def answer(name, body, level):
+    """One answer. A model that refuses the thinking level gets the question once more without it."""
+    refused = (name, body["model"], level)
+    fields = ai_list.level_fields(name, body.pop("kind"), None if refused in refused_levels else level)
+    try:
+        return (await request(name, json=body | fields)).json()
+    except Problem as exc:
+        # 400 is a refusal before any work, so nothing was answered twice.
+        if not fields or exc.status != 400:
+            raise
+    data = (await request(name, json=body)).json()
+    refused_levels.add(refused)
+    return data
+
+
 async def chat(name, text, channel="web"):
     if name not in names("chat", "anthropic", "mcp"):
         raise Problem("Unknown agent")
@@ -236,11 +275,13 @@ async def chat(name, text, channel="web"):
                 if r["kind"] == "mcp":
                     reply = await tool(name, text)
                 else:
-                    body = dict(model=r["model"], messages=messages)
+                    body = dict(kind=r["kind"], model=r["model"], messages=messages)
                     if r["kind"] == "anthropic":
-                        body["max_tokens"] = 2048
-                    data = (await request(name, json=body)).json()
+                        body["max_tokens"] = r.get("max_tokens", 2048)
+                    data = await answer(name, body, r.get("effort"))
                     if r["kind"] == "anthropic":
+                        if data.get("stop_reason") == "refusal":
+                            raise Problem(name + " declined to answer this.")
                         reply = "\n".join(
                             c["text"] for c in data["content"] if c["type"] == "text"
                         )

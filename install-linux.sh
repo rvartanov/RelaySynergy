@@ -55,13 +55,36 @@ rollback() {
     rm -f "$unit"
     systemctl --user daemon-reload
 }
+# The unit's own main process, and no other, must hold the port (as in upgrade-linux.sh).
+owns_port() {
+    .venv/bin/python -I - "$(systemctl --user show -p MainPID --value relaysynergy.service)" <<'PY'
+import os
+import sys
+from pathlib import Path
+port, pid = 8787, sys.argv[1]
+rows = [line.split() for line in Path("/proc/net/tcp").read_text().splitlines()[1:]]
+listeners = {f"socket:[{row[9]}]" for row in rows
+             if row[1] == f"0100007F:{port:04X}" and row[3] == "0A"}
+held = set()
+try:
+    for fd in Path("/proc", pid, "fd").iterdir():
+        try:
+            held.add(os.readlink(fd))
+        except FileNotFoundError:
+            pass  # closed since the listing
+except OSError:
+    sys.exit(1)
+sys.exit(not listeners or not listeners <= held)
+PY
+}
 trap rollback EXIT
 systemctl --user daemon-reload
 systemctl --user enable --now relaysynergy.service
 for attempt in $(seq 1 30); do
-    if systemctl --user is-active --quiet relaysynergy.service &&
+    if systemctl --user is-active --quiet relaysynergy.service && owns_port &&
        curl -q --noproxy '*' -fs --max-time 2 -H "Host: $host" http://127.0.0.1:8787/health |
-         .venv/bin/python -I -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ready") is not True)' 2>/dev/null; then
+         .venv/bin/python -I -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ready") is not True)' 2>/dev/null &&
+       owns_port; then
         trap - EXIT
         echo 'RelaySynergy is ready on loopback. Use the configured ORIGIN. Provider settings were not changed.'
         exit 0

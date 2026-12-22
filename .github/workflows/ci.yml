@@ -28,6 +28,7 @@ jobs:
         run: |
           python -m venv .audit-venv
           .audit-venv/bin/python -m pip install --require-hashes -r requirements-ci.lock
+          .audit-venv/bin/python -m pip_audit --no-deps --require-hashes -r requirements.lock
           .audit-venv/bin/python -m pip_audit --no-deps --require-hashes -r requirements-local.lock
           .audit-venv/bin/ruff check .
   secrets:

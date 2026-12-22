@@ -1,6 +1,6 @@
 # RelaySynergy
 
-[Nederlands](README.nl.md) · [Production checklist](docs/production-readiness.md) · [Security](SECURITY.md)
+[Nederlands](README.nl.md) · [Production checklist](docs/production-readiness.md) · [Operations](docs/operations.md) · [Security](SECURITY.md)
 
 A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a speech recognizer and a speaking voice separately. Use the web app from your phone or desktop. This branch is a release candidate, not an approved production deployment. Short name: RLS. The Linux service is `relaysynergy.service`.
 
@@ -63,7 +63,7 @@ Use a local agent such as Ollama for a fully local chain after the model downloa
 
 **Web login** uses the owner account and a separate second-factor check. Never enter an MCP token in the browser login form. See the [operator authentication guide](docs/auth.md) for enrollment and recovery. Signing into an identity provider does not grant audio API credentials; Muse still uses the Gadget SDK pairing flow.
 
-**Outgoing OAuth** uses authorization code with PKCE. The OAuth example shows the provider endpoints and environment variable names for client credentials. For public clients omit client_secret. Register the callback at ORIGIN followed by /return/routeN where N is the zero-based entry position in providers.json. The Connect link uses the corresponding /connect/routeN path. Keep the order stable. Use the provider's required scopes and auth_method. Reconnect after expiry, sign-out or restart. Tokens stay in server memory. Only the owner should access this installation.
+**Outgoing OAuth** uses authorization code with PKCE. The OAuth example shows the provider endpoints and environment variable names for client credentials. For public clients omit client_secret. Register the callback at ORIGIN followed by /return/routeN where N is the zero-based entry position in providers.json. The Connect button starts the sign-in with a POST to the corresponding /connect/routeN path. Keep the order stable. Use the provider's required scopes and auth_method. Reconnect after expiry, sign-out or restart. Tokens stay in server memory. Only the owner should access this installation.
 
 **Incoming MCP** provides list_agents, ask_agent and ask_muse. For a trusted local stdio client, use the absolute path to .venv/bin/python with arguments containing the absolute server.py path and --stdio. For HTTP provision a separate random bearer credential of at least 256 bits, store only its SHA-256 digest in the relay as MCP_TOKEN_SHA256, and use /mcp/ with Authorization Bearer authentication. HTTP is disabled without a configured digest. Clients requiring an OAuth-protected MCP server need an external OAuth gateway. The web login is separate. Prefer HTTP when the web app is active because stdio runs in its own process with its own locks.
 
@@ -76,3 +76,5 @@ Run `.venv/bin/python -m unittest discover -v`. The optional local audio test ru
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+The Python packages in `requirements*.lock` are installed, not included, and keep their own licences. Piper (`piper-tts`) is GPL-3.0-or-later and runs as a separate program. Speech models and voices, the Muse Gadget SDK and muse-mcp are separate downloads with their own terms; review them before use. The files in `web/ds/` come from the MegaVibe design system.

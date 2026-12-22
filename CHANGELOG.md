@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- New installations get more systemd restrictions; `docs/operations.md` covers them, a fail2ban example, and backup and restore. / Nieuwe installaties krijgen meer systemd-beperkingen; `docs/operations.md` beschrijft die, een fail2ban-voorbeeld en back-up en herstel.
 - Python packages updated, with MCP SDK 2 for incoming and outgoing MCP; a failing remote MCP tool now says so. / Python-pakketten bijgewerkt, met MCP SDK 2 voor inkomend en uitgaand MCP; een mislukte externe MCP-tool wordt nu duidelijk gemeld.
 - Hardening: adding a passkey takes a new authenticator code; failed sign-ins block only the client that made them; request bodies are bounded and read before the session check; a spoken turn is not sent after sign-out; provider answers are limited by the bytes received; connecting a provider is a POST from the page itself; `--muse-wheel` needs `--muse-sha256`. / Extra beveiliging: een passkey toevoegen vraagt een nieuwe code; mislukte pogingen blokkeren alleen het apparaat zelf; verzoeken hebben een maximale grootte en zijn binnen vóór de sessiecontrole; na uitloggen gaat er geen gesproken beurt meer weg; antwoorden van aanbieders zijn begrensd op ontvangen bytes; koppelen gaat via een POST van de pagina zelf; `--muse-wheel` vraagt `--muse-sha256`.
 - Installer and updater accept a readiness answer only when the service's own process holds the port. / Installatie en update keuren de dienst pas goed als het eigen proces de poort bezet.

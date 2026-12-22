@@ -1,6 +1,6 @@
 # RelaySynergy
 
-[English](README.md) · [Productiechecklist](docs/production-readiness.md) · [Beveiliging](SECURITY.md)
+[English](README.md) · [Productiechecklist](docs/production-readiness.md) · [Beheer](docs/operations.md) · [Beveiliging](SECURITY.md)
 
 RelaySynergy is een privé-spraakstudio en MCP-brug voor één eigenaar. Kies los van elkaar de AI, spraakherkenning en stem. Korte naam: RLS. De Linux-dienst heet `relaysynergy.service`. Dit is een releasekandidaat, niet een live productie-uitrol.
 
@@ -27,3 +27,5 @@ Lokale tests gebruiken fictieve accounts en gesprekken. Een werkende mock is gee
 ## Licentie
 
 MIT, zie [LICENSE](LICENSE).
+
+De Python-pakketten uit `requirements*.lock` worden geïnstalleerd, niet meegeleverd, en houden hun eigen licentie. Piper (`piper-tts`) valt onder GPL-3.0-or-later en draait als apart programma. Spraakmodellen en stemmen, de Muse Gadget SDK en muse-mcp download je apart, met eigen voorwaarden; bekijk die vóór gebruik. De bestanden in `web/ds/` komen uit het MegaVibe design system.

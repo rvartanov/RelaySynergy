@@ -1,4 +1,5 @@
 -r requirements.txt
 faster-whisper==1.2.1
+# faster-whisper 1.2.1 cannot decode audio with av 19; widen only after trying a recording.
 av>=14,<17
 piper-tts>=1.3,<2

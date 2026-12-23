@@ -177,3 +177,14 @@ button.secondary {
 #error {
   color: var(--error);
 }
+.brand,
+.umbrella a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.umbrella a {
+  min-height: var(--control);
+  font-size: var(--type-small);
+  color: inherit;
+}

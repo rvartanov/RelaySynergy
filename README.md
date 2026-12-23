@@ -1,5 +1,7 @@
 # RelaySynergy
 
+<img src="brand/mark-dark.svg" width="128" height="128" alt="RelaySynergy: a voice wave that ends in a dot">
+
 [Nederlands](README.nl.md) · [Checklist before use](docs/production-readiness.md) · [Operations](docs/operations.md) · [Security](SECURITY.md)
 
 A single-owner voice studio and MCP bridge for Linux. Choose an AI agent, a speech recognizer and a speaking voice separately. Use the web app from your phone or desktop. No version has been released yet: treat it as a preview and work through the [checklist before use](docs/production-readiness.md) first. Short name: RLS. The Linux service is `relaysynergy.service`.

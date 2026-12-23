@@ -1,13 +1,22 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
-  /><title>RelaySynergy · Voice</title
-  ><link rel="stylesheet" href="/ds/tokens.css" /><link rel="stylesheet" href="/ds/base.css" /><link rel="stylesheet" href="/style.css" />
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RelaySynergy · Voice</title>
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="icon" href="/icons/favicon-16.png" sizes="16x16" type="image/png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/icons/manifest.webmanifest" />
+    <meta name="theme-color" content="#05070f" />
+    <link rel="stylesheet" href="/ds/tokens.css" />
+    <link rel="stylesheet" href="/ds/base.css" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
   <main>
     <header>
-      <strong><i>≋</i> RelaySynergy</strong
+      <strong class="brand"><img src="/icons/icon.svg" alt="" width="36" height="36" />RelaySynergy</strong
       ><button hidden id="exit">Sign out</button>
     </header>
     <section id="gate" hidden>
@@ -78,6 +87,7 @@
         AI-generated voices · Messages can trigger actions in your agent.
       </footer>
     </section>
+    <p class="umbrella"><a href="https://megavibe.nl/"><img src="/icons/megavibe.svg" alt="" width="20" height="20" /><span id="part-of">Part of MegaVibe</span></a></p>
   </main>
   <script src="/i18n.js"></script>
   <script src="/auth.js"></script>

@@ -1,5 +1,7 @@
 # RelaySynergy
 
+<img src="brand/mark-dark.svg" width="128" height="128" alt="RelaySynergy: een spraakgolf die eindigt in een stip">
+
 [English](README.md) · [Checklist voor gebruik](docs/production-readiness.md) · [Beheer](docs/operations.md) · [Beveiliging](SECURITY.md)
 
 RelaySynergy is een spraakstudio en MCP-brug voor Linux, voor één eigenaar. Kies los van elkaar de AI, de spraakherkenning en de stem. Gebruik de web-app op je telefoon of computer. Er is nog geen versie uitgebracht: beschouw het als een voorproef en loop eerst de [checklist voor gebruik](docs/production-readiness.md) na. Korte naam: RLS. De Linux-dienst heet `relaysynergy.service`.

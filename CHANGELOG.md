@@ -2,6 +2,7 @@
 
 ## Unreleased / Niet uitgebracht
 
+- An own mark and icon set in `brand/`, on sign-in, studio, Settings and the home screen; the pages say "Part of MegaVibe". / Een eigen merkteken en iconen in `brand/`, op inloggen, studio, Instellingen en het beginscherm; de pagina's melden "Onderdeel van MegaVibe".
 - `docs/standards.md` records which shared standards the app follows and where it differs; operations explains quantum-safe encryption and asks for a restore test every quarter. / `docs/standards.md` legt vast welke gedeelde standaarden de app volgt en waar die afwijkt; beheer legt kwantumveilige versleuteling uit en vraagt elk kwartaal een hersteltest.
 - Design system 1.13.1; nothing changes on screen. / Huisstijl 1.13.1; op het scherm verandert niets.
 - Sign in with an OpenRouter account instead of pasting a key; OpenRouter makes a key for this app, stored like the others. / Inloggen met een OpenRouter-account in plaats van een sleutel plakken; OpenRouter maakt een sleutel voor deze app, bewaard zoals de andere.

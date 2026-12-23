@@ -2,6 +2,11 @@
 
 These rules apply to any coding agent (and person) changing this repository.
 
+The standards that all projects of the family share apply here too: way of working, security
+baseline, notifications and interface rules. [docs/standards.md](docs/standards.md) says which
+version this app applies, how, and where it differs. A stricter rule on this page wins. Exposure
+tier: internal ([SECURITY.md](SECURITY.md)).
+
 ## The repository is public
 
 Nothing personal or sensitive goes into code, tests, fixtures, docs, commit messages, issues

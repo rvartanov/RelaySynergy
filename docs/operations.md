@@ -49,6 +49,13 @@ The installer makes a **user** unit. Its lines are in the user journal, which fa
 
 The same events, without refused requests (`throttled` and `rejected`), are stored as one JSON row each in `STATE_DIR/audit/YYYY-MM.jsonl` (0600). The app only adds rows and removes a month after 13 months. Rows never hold secrets, messages or typed text. If a row cannot be written, the app reports that in the journal and keeps working.
 
+### Quantum-safe encryption
+
+Traffic that is recorded today can be decrypted later, so both sides of the app should offer the hybrid key exchange `X25519MLKEM768`:
+
+- **Towards the browser** the proxy decides. Caddy 2.10 or newer offers it by default; do not set `curves`.
+- **Towards providers** the Python of the installation decides. `.venv/bin/python -c "import ssl; print(ssl.OPENSSL_VERSION)"` must show OpenSSL 3.5 or newer. With an older one the app works, but without this protection: use a newer Python build of the same version.
+
 ### Backup and restore
 
 Back up every day, encrypted before it leaves the machine, with at least 7 daily, 4 weekly and 6 monthly copies:
@@ -61,7 +68,7 @@ Not included, and to be set up again after a restore: the Muse pairing, Whisper 
 
 Use a tool that encrypts and prunes, such as restic, borg or age with your own rotation. Delete the staging copy afterwards.
 
-Test a restore after the first backup and then twice a year: put the files in a new private directory (0700, files 0600) on a machine without the live service, put the key in a **separate** private directory outside the state directory and the checkout, point `STATE_DIR` and `AUTH_KEY_FILE` at the copies and run `.venv/bin/python auth.py check`. It must print `Ready`. After restoring over a live installation, run `auth.py recover` before you reopen access: an old database can bring back old sessions.
+Test a restore after the first backup, then every quarter and after a change to the backup: put the files in a new private directory (0700, files 0600) on a machine without the live service, put the key in a **separate** private directory outside the state directory and the checkout, point `STATE_DIR` and `AUTH_KEY_FILE` at the copies and run `.venv/bin/python auth.py check`. It must print `Ready`. After restoring over a live installation, run `auth.py recover` before you reopen access: an old database can bring back old sessions.
 
 ## Nederlands
 
@@ -77,6 +84,13 @@ De app schrijft per beveiligingsgebeurtenis één regel naar het journaal van de
 
 Dezelfde gebeurtenissen, zonder geweigerde verzoeken (`throttled` en `rejected`), staan als één JSON-regel per stuk in `STATE_DIR/audit/JJJJ-MM.jsonl` (0600). De app voegt alleen regels toe en verwijdert een maand na 13 maanden. Er staan nooit sleutels, berichten of getypte tekst in. Lukt het schrijven niet, dan meldt de app dat in het journaal en werkt hij door.
 
+### Kwantumveilige versleuteling
+
+Verkeer dat nu wordt opgenomen, kan later worden ontsleuteld. Daarom horen beide kanten van de app de hybride sleuteluitwisseling `X25519MLKEM768` aan te bieden:
+
+- **Naar de browser** bepaalt de proxy dat. Caddy 2.10 of nieuwer biedt het standaard aan; stel `curves` niet in.
+- **Naar aanbieders** bepaalt de Python van de installatie dat. `.venv/bin/python -c "import ssl; print(ssl.OPENSSL_VERSION)"` moet OpenSSL 3.5 of nieuwer tonen. Met een oudere versie werkt de app, maar zonder deze bescherming: gebruik dan een nieuwere Python-build van dezelfde versie.
+
 ### Back-up en herstel
 
 Maak elke dag een back-up, versleuteld voordat hij de machine verlaat, en bewaar minstens 7 dagelijkse, 4 wekelijkse en 6 maandelijkse kopieën:
@@ -89,4 +103,4 @@ Niet inbegrepen, en na herstel opnieuw in te richten: de koppeling met Muse, Whi
 
 Gebruik een programma dat versleutelt en opruimt, zoals restic, borg of age met een eigen rotatie. Verwijder daarna de tijdelijke kopie.
 
-Test het herstel na de eerste back-up en daarna twee keer per jaar: zet de bestanden in een nieuwe privémap (0700, bestanden 0600) op een machine zonder de draaiende dienst, zet de sleutel in een **aparte** privémap buiten de datamap en de checkout, laat `STATE_DIR` en `AUTH_KEY_FILE` naar de kopieën wijzen en voer `.venv/bin/python auth.py check` uit. Het antwoord moet `Ready` zijn. Voer na herstel over een draaiende installatie eerst `auth.py recover` uit: een oude database kan oude sessies terugbrengen.
+Test het herstel na de eerste back-up, daarna elk kwartaal en na een wijziging aan de back-up: zet de bestanden in een nieuwe privémap (0700, bestanden 0600) op een machine zonder de draaiende dienst, zet de sleutel in een **aparte** privémap buiten de datamap en de checkout, laat `STATE_DIR` en `AUTH_KEY_FILE` naar de kopieën wijzen en voer `.venv/bin/python auth.py check` uit. Het antwoord moet `Ready` zijn. Voer na herstel over een draaiende installatie eerst `auth.py recover` uit: een oude database kan oude sessies terugbrengen.

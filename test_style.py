@@ -33,6 +33,20 @@ class DesignSystem(unittest.TestCase):
 
         self.assertTrue({"ds/tokens.css", "ds/base.css"} <= PublicAssets.files)
 
+    def test_icons_are_the_approved_ones_and_served(self):
+        from server import PublicAssets
+
+        for icon in (WEB / "icons").iterdir():
+            self.assertIn(f"icons/{icon.name}", PublicAssets.files)
+            if icon.name != "megavibe.svg":
+                self.assertEqual(icon.read_bytes(), (WEB.parent / "brand" / "icons" / icon.name).read_bytes(), icon.name)
+        used = re.findall(r'"/(icons/[^"]+)"', "".join(
+            (WEB / name).read_text(encoding="utf-8")
+            for name in ("index.html", "settings.html", "icons/manifest.webmanifest")
+        ))
+        self.assertTrue(used)
+        self.assertLessEqual(set(used), PublicAssets.files)
+
 
 if __name__ == "__main__":
     unittest.main()

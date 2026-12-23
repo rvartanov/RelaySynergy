@@ -2,6 +2,7 @@ import asyncio
 import importlib.util
 import logging
 import math
+import mimetypes
 import time
 import secrets
 import sys
@@ -584,6 +585,9 @@ async def audio(ws: WebSocket):
     await ws.close()
 
 
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+
 class PublicAssets(StaticFiles):
     """Serve only shipped UI files, even if an operator misplaces private state."""
 
@@ -600,6 +604,16 @@ class PublicAssets(StaticFiles):
         "i18n/nl.json",
         "ds/tokens.css",
         "ds/base.css",
+        # Copies of brand/icons/ (see brand/README.md) and the MegaVibe mark.
+        "icons/favicon-16.png",
+        "icons/favicon-32.png",
+        "icons/apple-touch-icon.png",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "icons/icon-maskable-512.png",
+        "icons/icon.svg",
+        "icons/manifest.webmanifest",
+        "icons/megavibe.svg",
     }
 
     async def get_response(self, path, scope):

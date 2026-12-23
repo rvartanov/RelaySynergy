@@ -24,6 +24,7 @@ jobs:
       - run: for f in web/*.js; do node --check "$f"; done
       - run: for f in ./*.sh; do sh -n "$f"; done
       - run: python -m unittest discover -v
+      - run: python tools/check_brand.py --pages 'web/*.html'
       - if: matrix.python == '3.12'
         run: |
           python -m venv .audit-venv

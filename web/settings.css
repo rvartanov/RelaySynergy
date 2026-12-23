@@ -2,7 +2,7 @@
 main { max-width: 880px; padding: var(--space-5) clamp(16px, 4vw, 36px) var(--space-7); }
 header { margin: 0 0 var(--space-5); }
 a { display: inline-block; margin: 0; }
-header a { font-weight: 600; }
+header a { font-weight: 600; display: inline-flex; align-items: center; gap: var(--space-2); }
 button { font-size: var(--type-secondary); }
 .quiet { background: var(--surface); color: var(--ink); border-color: var(--line); }
 #refresh { color: var(--action); background: transparent; padding-left: 0; padding-right: 0; }

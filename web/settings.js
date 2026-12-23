@@ -478,6 +478,7 @@ function render() {
   $("subtitle").textContent = t("Each service with its keys, sign-in and model. Keys are stored encrypted on this server.");
   $("refresh").textContent = t("Updated {time} · Refresh", { time: updated });
   $("footer").textContent = t("New services and MCP tools are added on the server. Changes apply from the next request.");
+  $("part-of").textContent = t("Part of MegaVibe");
   $("actions").hidden = !data;
   $("services").replaceChildren();
   $("demo").hidden = !data?.demo;

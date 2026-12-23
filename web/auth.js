@@ -3,7 +3,7 @@
 function translateAuth() {
   document.documentElement.lang = i18n.lang;
   for (const id of ["gate-title", "username-label", "password-label", "submit-password", "oauth",
-    "totp-label", "verify-code", "verify-key", "cancel", "settings", "exit"]) {
+    "totp-label", "verify-code", "verify-key", "cancel", "settings", "exit", "part-of"]) {
     const el = document.getElementById(id);
     el.dataset.en ??= el.textContent.trim();
     el.textContent = t(el.dataset.en);

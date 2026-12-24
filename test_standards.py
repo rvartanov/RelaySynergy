@@ -14,7 +14,8 @@ class Standards(unittest.TestCase):
         rows = re.findall(r"^\|\s*`((?:docs|templates)/[\w.-]+\.md)`\s*\|\s*`([0-9a-f]{64})`\s*\|", PAGE, re.M)
         self.assertEqual(
             [path for path, _ in rows],
-            ["docs/shared-standards.md", "docs/security-baseline.md", "docs/notifications.md", "templates/AGENTS.md"],
+            ["docs/shared-standards.md", "docs/security-baseline.md", "docs/notifications.md", "templates/AGENTS.md",
+             "templates/CHANGELOG.md"],
         )
 
     def test_every_file_the_page_names_exists(self):

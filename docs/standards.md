@@ -8,14 +8,15 @@ stricter rule in [AGENTS.md](../AGENTS.md) wins.
 
 ## Standards applied
 
-Last compared: 23-12-2026.
+Last compared: 24-12-2026.
 
 | File in `one-ops` | SHA-256 of the version applied |
 |---|---|
-| `docs/shared-standards.md` | `fa0e32c6dd44aa0c587d5e963582cd6fecf98d7fc7ef1baf9ef89a72def91ac2` |
-| `docs/security-baseline.md` | `fafa2509d904c08101ea2cdb151838c6015d6c851bb49df13cafb3e1320aa873` |
+| `docs/shared-standards.md` | `2704280a8dadce1b8b923ad4569207be27eab0c8cc8394843da98dbe7079cc0b` |
+| `docs/security-baseline.md` | `85e57edb7f71eab81b66fdacd60a7d2b47db7d9d5529b3f616897ff789c053a6` |
 | `docs/notifications.md` | `a05acbde685a29deaf4f1d74ab420752c81fbf7cd921c73812425b92fa1fbede` |
-| `templates/AGENTS.md` | `cdcb2738db2da357e5217e4182d616b74c748b14aec7e2a6bab01ac204d9bf99` |
+| `templates/AGENTS.md` | `25dca8d8c3aa234a1ea049c68a38b9149a14f1fc7d51bdd0cd264622fcfe4447` |
+| `templates/CHANGELOG.md` | `187c936c2659ffaeb975534e256994c80a4605314bc3f72de81f4da9f505f99f` |
 
 The design system is copied into `web/ds/`; its version stands in
 `web/ds/DESIGN-SYSTEM-VERSION`.
